@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Readiness Report</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#f5f7fb;--panel:#ffffff;--fg:#0f172a;--muted:#5c6779;--line:#e3e7ef;
+  --accent:#2f5cff;--good:#0e9f6e;--warn:#b54708;--bad:#d92d20;
+  --good-bg:#e6f7f0;--warn-bg:#fff3e2;--bad-bg:#fdeceb;--accent-bg:#edf1ff;
+  --shadow:0 1px 2px rgba(16,24,40,.06),0 8px 24px rgba(16,24,40,.05);
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#0a1020;--panel:#121a2b;--fg:#e6ebf5;--muted:#96a3ba;--line:#22304a;
+  --accent:#8aa8ff;--good:#3ddc97;--warn:#fbbf24;--bad:#ff7a70;
+  --good-bg:#0f2b22;--warn-bg:#2a2110;--bad-bg:#2c1514;--accent-bg:#18213a;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35);}
+}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1040px;margin:0 auto;padding:36px 20px 72px}
+.eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:700;margin-bottom:8px}
+h1{font-size:clamp(24px,3.2vw,32px);line-height:1.2;letter-spacing:-.02em;margin:0 0 6px}
+h2{font-size:18px;letter-spacing:-.01em;margin:0 0 14px}
+h3{font-size:15px;margin:0 0 10px}
+.sub{color:var(--muted);margin:0;word-break:break-all}
+.top{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;flex-wrap:wrap;margin-bottom:26px}
+.stamp{color:var(--muted);font-size:12.5px;padding-top:6px;white-space:nowrap}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:var(--shadow);margin-bottom:18px}
+.hero{display:flex;gap:28px;align-items:center;flex-wrap:wrap}
+.ring{--pct:0;--rc:var(--accent);width:136px;height:136px;border-radius:50%;background:conic-gradient(var(--rc) calc(var(--pct)*1%),var(--line) 0);display:grid;place-items:center;flex:none}
+.ring.good{--rc:var(--good)}.ring.warn{--rc:var(--warn)}.ring.bad{--rc:var(--bad)}
+.ring-in{width:106px;height:106px;border-radius:50%;background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+.ring-in b{font-size:32px;line-height:1;letter-spacing:-.02em}
+.ring-in small{font-size:11.5px;color:var(--muted)}
+.hero-facts{display:flex;gap:28px;flex-wrap:wrap;flex:1 1 320px}
+.fact{min-width:96px}
+.fact b{display:block;font-size:26px;line-height:1.1;letter-spacing:-.02em}
+.fact span{font-size:12.5px;color:var(--muted)}
+.crit b{color:var(--bad)}.warnc b{color:var(--warn)}.okc b{color:var(--good)}
+.cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.cat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.cat-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px;font-size:13.5px}
+.cat-top b{font-size:16px}
+.cat-top small{color:var(--muted);font-weight:500}
+.bar{height:8px;border-radius:999px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:999px;background:var(--accent);transition:none}
+.bar i.good{background:var(--good)}.bar i.warn{background:var(--warn)}.bar i.bad{background:var(--bad)}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top;font-size:14px}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700}
+tr:last-child td{border-bottom:none}
+td.url{color:var(--muted);font-size:12.5px;word-break:break-all;max-width:260px}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap;letter-spacing:.01em}
+.pill.pass{background:var(--good-bg);color:var(--good)}
+.pill.warning{background:var(--warn-bg);color:var(--warn)}
+.pill.critical{background:var(--bad-bg);color:var(--bad)}
+.notes{margin:8px 0 0;padding-left:18px;color:var(--muted);font-size:13px}
+.notes li{margin:2px 0}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{background:var(--accent-bg);color:var(--accent);border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:600}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.footer{color:var(--muted);font-size:12.5px;margin-top:26px;line-height:1.55}
+details{border-top:1px solid var(--line);padding-top:12px}
+details summary{cursor:pointer;color:var(--muted);font-size:13.5px;font-weight:600}
+.scoreline{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.delta{font-weight:700;border-radius:999px;padding:3px 10px;font-size:13px}
+.delta.up{background:var(--good-bg);color:var(--good)}
+.delta.down{background:var(--bad-bg);color:var(--bad)}
+.delta.flat{background:var(--accent-bg);color:var(--accent)}
+.arrow{font-size:22px;color:var(--muted)}
+.compare{width:100%;border-collapse:collapse}
+.compare td,.compare th{padding:9px 12px}
+.nowrap{white-space:nowrap}
+@media (max-width:560px){.wrap{padding:24px 16px 56px}.panel{padding:18px}td.url{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div>
+    <div class="eyebrow">uCoz · AI Readiness</div>
+    <h1>Готовность сайта к AI-поиску</h1>
+    <p class="sub">https://zerno-coffee.usite.pro/</p>
+  </div>
+  <div class="stamp">2026-12-14 22:25:57 UTC</div>
+</header>
+
+<section class="panel hero">
+  <div class="ring good" style="--pct:95">
+    <div class="ring-in"><b>95</b><small>из 100</small></div>
+  </div>
+  <div class="hero-facts">
+    <div class="fact crit"><b>0</b><span>критичных</span></div>
+    <div class="fact warnc"><b>7</b><span>предупреждений</span></div>
+    <div class="fact okc"><b>63</b><span>пройдено</span></div>
+    <div class="fact"><b>4</b><span>страниц проверено</span></div>
+  </div>
+</section>
+
+<div class="cats"><div class="cat"><div class="cat-top"><span>Обнаружение и индексация</span><b>25<small>/25</small></b></div><div class="bar"><i class="good" style="width:100%"></i></div></div><div class="cat"><div class="cat-top"><span>Структурированные данные</span><b>28<small>/30</small></b></div><div class="bar"><i class="good" style="width:93%"></i></div></div><div class="cat"><div class="cat-top"><span>Метаданные и семантика</span><b>22<small>/25</small></b></div><div class="bar"><i class="good" style="width:88%"></i></div></div><div class="cat"><div class="cat-top"><span>Контент для AI-агентов</span><b>20<small>/20</small></b></div><div class="bar"><i class="good" style="width:100%"></i></div></div></div>
+<section class="panel"><h2>Приоритетные исправления</h2><p class="muted">Критичных проблем нет.</p></section>
+<section class="panel"><h2>Предупреждения</h2><table><tr><th>Уровень</th><th>Категория</th><th>Проблема</th><th>Страница</th></tr><tr><td><span class="pill warning">warning</span></td><td>structured_data</td><td>Рекомендуемых полей не хватает: 6.<ul class="notes"><li>Organization: рекомендуется добавить «logo».</li><li>Organization: рекомендуется добавить «sameAs».</li><li>Organization: рекомендуется добавить «contactPoint».</li><li>Organization: рекомендуется добавить «address».</li><li>WebSite: рекомендуется добавить «potentialAction».</li><li>WebSite: рекомендуется добавить «description».</li></ul></td><td class="url">—</td></tr><tr><td><span class="pill warning">warning</span></td><td>metadata</td><td>Видимого текста без JS: 414 символов.</td><td class="url">https://zerno-coffee.usite.pro/index/0-2</td></tr><tr><td><span class="pill warning">warning</span></td><td>metadata</td><td>Видимого текста без JS: 543 символов.</td><td class="url">https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4</td></tr><tr><td><span class="pill warning">warning</span></td><td>metadata</td><td>Нет og:image.</td><td class="url">https://zerno-coffee.usite.pro/</td></tr><tr><td><span class="pill warning">warning</span></td><td>metadata</td><td>Нет og:image.</td><td class="url">https://zerno-coffee.usite.pro/index/0-2</td></tr><tr><td><span class="pill warning">warning</span></td><td>metadata</td><td>Нет og:image.</td><td class="url">https://zerno-coffee.usite.pro/index/0-3</td></tr><tr><td><span class="pill warning">warning</span></td><td>metadata</td><td>Нет og:image.</td><td class="url">https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4</td></tr></table></section>
+<section class="panel"><h2>Проверенные страницы</h2><table><tr><th>URL</th><th>HTTP</th><th>Текст, симв.</th><th>JSON-LD блоков</th></tr><tr><td class="url">https://zerno-coffee.usite.pro/</td><td>200</td><td>878</td><td>1</td></tr><tr><td class="url">https://zerno-coffee.usite.pro/index/0-2</td><td>200</td><td>414</td><td>0</td></tr><tr><td class="url">https://zerno-coffee.usite.pro/index/0-3</td><td>200</td><td>1076</td><td>0</td></tr><tr><td class="url">https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4</td><td>200</td><td>543</td><td>1</td></tr></table><p class="small muted" style="margin-bottom:0">Текст считается без рендеринга JS — именно столько видит AI-краулер.</p></section>
+<section class="panel"><details><summary>Пройденные проверки · 63</summary><div style="margin-top:12px"><table><tr><th>Уровень</th><th>Категория</th><th>Проблема</th><th>Страница</th></tr><tr><td><span class="pill pass">pass</span></td><td>discovery</td><td>На главной нет noindex.</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>discovery</td><td>AI-боты (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended) не заблокированы.</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>discovery</td><td>Для всех ботов корень сайта открыт.</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>discovery</td><td>robots.txt доступен.</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>discovery</td><td>robots.txt ссылается на sitemap.</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>discovery</td><td>sitemap.xml найден и является XML-картой.</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>discovery</td><td>URL в карте сайта: 1.</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>structured_data</td><td>Покрытие типов: FAQPage, Organization, WebSite.</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>structured_data</td><td>Дубликатов JSON-LD нет.</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>structured_data</td><td>На главной есть сущность организации/сайта.</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>structured_data</td><td>Блоков JSON-LD найдено: 2.</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>structured_data</td><td>Обязательные поля JSON-LD заполнены.</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>structured_data</td><td>Узлов поддерживаемых типов: 3 из 3.</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>structured_data</td><td>Ошибок парсинга JSON-LD: 0.</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Видимого текста без JS: 878 символов.</td><td class="url">https://zerno-coffee.usite.pro/</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Видимого текста без JS: 1076 символов.</td><td class="url">https://zerno-coffee.usite.pro/index/0-3</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Ровно один &lt;h1&gt;.</td><td class="url">https://zerno-coffee.usite.pro/</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Ровно один &lt;h1&gt;.</td><td class="url">https://zerno-coffee.usite.pro/index/0-2</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Ровно один &lt;h1&gt;.</td><td class="url">https://zerno-coffee.usite.pro/index/0-3</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Ровно один &lt;h1&gt;.</td><td class="url">https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Иерархия заголовков последовательная.</td><td class="url">https://zerno-coffee.usite.pro/</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Иерархия заголовков последовательная.</td><td class="url">https://zerno-coffee.usite.pro/index/0-2</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Иерархия заголовков последовательная.</td><td class="url">https://zerno-coffee.usite.pro/index/0-3</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Иерархия заголовков последовательная.</td><td class="url">https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>У всех изображений есть alt (2).</td><td class="url">https://zerno-coffee.usite.pro/</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>У всех изображений есть alt (1).</td><td class="url">https://zerno-coffee.usite.pro/index/0-2</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Canonical задан.</td><td class="url">https://zerno-coffee.usite.pro/</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Canonical задан.</td><td class="url">https://zerno-coffee.usite.pro/index/0-2</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Canonical задан.</td><td class="url">https://zerno-coffee.usite.pro/index/0-3</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Canonical задан.</td><td class="url">https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Description в порядке.</td><td class="url">https://zerno-coffee.usite.pro/</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Description в порядке.</td><td class="url">https://zerno-coffee.usite.pro/index/0-2</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Description в порядке.</td><td class="url">https://zerno-coffee.usite.pro/index/0-3</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Description в порядке.</td><td class="url">https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Язык страницы: ru.</td><td class="url">https://zerno-coffee.usite.pro/</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Язык страницы: ru.</td><td class="url">https://zerno-coffee.usite.pro/index/0-2</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Язык страницы: ru.</td><td class="url">https://zerno-coffee.usite.pro/index/0-3</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>Язык страницы: ru.</td><td class="url">https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>og:description задан.</td><td class="url">https://zerno-coffee.usite.pro/</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>og:description задан.</td><td class="url">https://zerno-coffee.usite.pro/index/0-2</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>og:description задан.</td><td class="url">https://zerno-coffee.usite.pro/index/0-3</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>og:description задан.</td><td class="url">https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>og:title задан.</td><td class="url">https://zerno-coffee.usite.pro/</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>og:title задан.</td><td class="url">https://zerno-coffee.usite.pro/index/0-2</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>og:title задан.</td><td class="url">https://zerno-coffee.usite.pro/index/0-3</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>og:title задан.</td><td class="url">https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>&lt;title&gt; в порядке: «Кофейня «Зерно» - Главная».</td><td class="url">https://zerno-coffee.usite.pro/</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>&lt;title&gt; в порядке: «Кофейня «Зерно» - Меню и цены».</td><td class="url">https://zerno-coffee.usite.pro/index/0-2</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>&lt;title&gt; в порядке: «Кофейня «Зерно» - О нас и контакты».</td><td class="url">https://zerno-coffee.usite.pro/index/0-3</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>&lt;title&gt; в порядке: «Кофейня «Зерно» - Вопросы и ответы».</td><td class="url">https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>twitter:card задан.</td><td class="url">https://zerno-coffee.usite.pro/</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>twitter:card задан.</td><td class="url">https://zerno-coffee.usite.pro/index/0-2</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>twitter:card задан.</td><td class="url">https://zerno-coffee.usite.pro/index/0-3</td></tr><tr><td><span class="pill pass">pass</span></td><td>metadata</td><td>twitter:card задан.</td><td class="url">https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4</td></tr><tr><td><span class="pill pass">pass</span></td><td>agent_content</td><td>Найден H1: «Кофейня «Зерно»».</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>agent_content</td><td>Найдено ссылок: 4.</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>agent_content</td><td>В llms.txt 4 ссылок на ключевые ресурсы.</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>agent_content</td><td>Все внутренние ссылки доступны (4).</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>agent_content</td><td>Файл не является HTML-страницей.</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>agent_content</td><td>/llms.txt доступен (HTTP 200).</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>agent_content</td><td>Найдено секций «##»: 2.</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>agent_content</td><td>Найдено краткое описание (blockquote «&gt; …»).</td><td class="url">—</td></tr><tr><td><span class="pill pass">pass</span></td><td>agent_content</td><td>llms.txt валидный UTF-8.</td><td class="url">—</td></tr></table></div></details></section>
+
+<p class="footer">Оценка отражает техническую и семантическую готовность сайта к AI-поиску. Она не гарантирует попадание в ответы ChatGPT, Perplexity или других AI-систем и не является обещанием ранжирования.</p>
+
+</div>
+</body>
+</html>

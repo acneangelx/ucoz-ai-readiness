@@ -1,0 +1,142 @@
+# uCoz AI Readiness — аудитор и Agent Skill
+
+Набор инструментов для подготовки сайта на uCoz к AI-поиску и AI-агентам (ChatGPT, Claude, Perplexity, Google AI и др.).
+
+## Живое демо
+
+Демо-сайт кофейни «Зерно» на uCoz: оценка AI Readiness выросла **26 → 95 (+69)**, закрыто 24 замечания, критичных проблем не осталось. Детали: [`demo/diff.md`](demo/diff.md) и [`demo/report.html`](demo/report.html).
+
+- Презентация на GitHub Pages: <https://acneangelx.github.io/ucoz-ai-readiness/>
+- Живой сайт: <https://zerno-coffee.usite.pro/>
+- `/llms.txt`: <https://zerno-coffee.usite.pro/llms.txt>
+
+## Как это работает
+
+Цикл работы:
+
+```
+URL → Audit (before) → /llms.txt + 2–3 валидных Schema.org (JSON-LD) + правка метаданных/структуры через uCoz MCP → Audit (after) → отчёт Before → After с diff
+```
+
+Всё работает на чистом Python 3 (только стандартная библиотека, без `pip install`, без API-ключей).
+
+> **Важно:** оценка отражает **техническую и семантическую готовность** сайта. Она **не гарантирует** попадание, цитирование или ранжирование в ChatGPT, Perplexity и других AI-системах.
+
+## Быстрый старт
+
+Требуется Python 3.9+ (проверено на 3.14).
+
+```bash
+# 1. Оффлайн-тесты (без сети, на фикстурах)
+python -m unittest discover -s tests
+
+# 2. Аудит сайта или локальной папки с фикстурой
+python scripts/ai_readiness_audit.py audit https://example.com --max-pages 12 \
+  --out reports/before.json --md reports/before.md --html reports/before.html
+
+# 3. Валидация llms.txt до загрузки (файл или URL)
+python scripts/ai_readiness_audit.py validate-llms path/to/llms.txt
+
+# 4. Валидация JSON-LD (файл .json, HTML-файл или живой URL)
+python scripts/ai_readiness_audit.py validate-jsonld https://example.com/
+
+# 5. Повторный аудит после правок
+python scripts/ai_readiness_audit.py audit https://example.com --max-pages 12 \
+  --out reports/after.json --md reports/after.md --html reports/after.html
+
+# 6. Сравнение «Было → Стало» и самодостаточная HTML-презентация
+python scripts/ai_readiness_audit.py diff reports/before.json reports/after.json \
+  --md reports/diff.md --html reports/report.html
+```
+
+Демо без сети:
+
+```bash
+python scripts/ai_readiness_audit.py audit tests/fixtures/before --out reports/before.json --html reports/before.html
+python scripts/ai_readiness_audit.py audit tests/fixtures/after  --out reports/after.json  --html reports/after.html
+python scripts/ai_readiness_audit.py diff reports/before.json reports/after.json --md reports/diff.md --html reports/report.html
+```
+
+`report.html` — один файл со встроенными стилями: открывается двойным кликом, без сервера и логинов. Его можно выложить на GitHub Pages или uCoz.
+
+На Windows с классической консолью при выводе кириллицы может помочь переменная `PYTHONIOENCODING=utf-8` (скрипт также сам переключает stdout на UTF-8).
+
+## Что проверяет аудитор
+
+AI Readiness Score (0–100) складывается из 4 категорий:
+
+| Категория | Макс. | Что проверяется |
+|---|---:|---|
+| Обнаружение и индексация | 25 | `/robots.txt` (доступность, явные запреты для `GPTBot`, `OAI-SearchBot`, `ClaudeBot`, `PerplexityBot`, `Google-Extended`, признак карантина/полного `Disallow: /`), `/sitemap.xml` (валидность XML, число URL, ссылка из robots), `noindex` на главной |
+| Структурированные данные | 30 | JSON-LD: корректность JSON, `@context`, `@type`, обязательные и рекомендуемые поля для поддерживаемых типов, абсолютные URL, дубликаты сущностей |
+| Метаданные и семантика | 25 | `<title>`, `meta description`, `og:title`, `og:description`, `og:image`, `twitter:card`, `canonical`, `lang`, ровно один `<h1>`, иерархия заголовков, `alt` у изображений, объём видимого текста без JS |
+| Контент для AI-агентов | 20 | `/llms.txt`: HTTP 200, UTF-8, не HTML, `# H1`, `> summary`, секции `##`, ссылки и их доступность (внутренние ссылки проверяются на 404), покрытие ссылками |
+
+Поддерживаемые типы Schema.org: `Organization`, `LocalBusiness`, `WebSite`, `WebPage`, `FAQPage`, `Article`, `Product`, `BreadcrumbList`.
+
+Каждая проверка получает статус `critical`, `warning` или `pass`; в JSON-отчёте есть список проблем с привязкой к странице, а в HTML/Markdown — читаемая сводка.
+
+## Agent Skill
+
+`skills/ucoz-ai-readiness-skill/` — навык для агентов, работающих с uCoz через MCP:
+
+- `SKILL.md` — назначение, границы, подключение к `https://www.ucoz.com/mcp`, таблица MCP-инструментов (`list_sites`, `select_site`, `templates_read/write`, `files_read/write`, `modules_read/write`) и соответствие операций инструментам (`content_get`/`content_put` → `files_read`/`files_write`, `patch_template`/`update_template` → `templates_write`, `quarantine_status`/`quarantine_unlock` → `modules_read`/`modules_write`), рабочий процесс и критерии приёмки;
+- `references/PLAYBOOK.md` — пошаговый алгоритм с правилами безопасности: бэкап шаблонов до правки, идемпотентные маркеры `<!-- ucoz-ai-readiness:start --> ... <!-- ucoz-ai-readiness:end -->`, обязательная проверка карантина, запрет галлюцинаций, проверка живого URL после правок, откат;
+- `references/SCHEMAS.md` — рецепты валидного JSON-LD для uCoz: экранирование `</script>`, работа с макросами uCoz, примеры для каждого поддерживаемого типа;
+- `references/LLMS_TXT.md` — спецификация [llmstxt.org](https://llmstxt.org/), шаблон, пример, частые ошибки.
+
+Корневой `.mcp.json` подключает MCP-сервер uCoz: `https://www.ucoz.com/mcp`.
+
+## Структура проекта
+
+```
+.mcp.json                                  # MCP-сервер uCoz (https://www.ucoz.com/mcp)
+README.md
+demo/                                      # живой прогон: before/after (JSON, MD, HTML), diff и report.html, скриншоты
+docs/                                      # презентация для GitHub Pages: index.html, report.html, screenshots/
+scripts/
+  ai_readiness_audit.py                    # CLI: audit / validate-llms / validate-jsonld / diff
+tests/
+  test_audit.py                            # оффлайн unittest-тесты (26 тестов)
+  fixtures/
+    before/                                # «плохой» сайт: нет llms.txt/sitemap, AI-боты закрыты, без JSON-LD и метаданных
+    after/                                 # «хороший» сайт: llms.txt, robots, sitemap, JSON-LD, метаданные, один h1, alt
+skills/
+  ucoz-ai-readiness-skill/
+    SKILL.md
+    references/
+      PLAYBOOK.md
+      SCHEMAS.md
+      LLMS_TXT.md
+```
+
+## Команды CLI
+
+```
+python scripts/ai_readiness_audit.py audit <url|папка> [--max-pages 12] [--out file.json] [--md file.md] [--html file.html] [--timeout 15]
+python scripts/ai_readiness_audit.py validate-llms <path|url> [--json]
+python scripts/ai_readiness_audit.py validate-jsonld <path|url> [--json]
+python scripts/ai_readiness_audit.py diff <before.json> <after.json> [--md diff.md] [--html report.html] [--quiet]
+```
+
+Коды возврата: `0` — успех/валидно, `1` — найдены критические проблемы (для валидаторов) или неверные аргументы.
+
+## Тесты
+
+```bash
+python -m unittest discover -s tests
+python -m unittest discover -s tests -v
+```
+
+Тесты полностью оффлайн: используют локальные фикстуры в `tests/fixtures/` через встроенный `LocalDirFetcher`, сеть не требуется. Покрыты: парсинг HTML и метаданных, кириллица, JSON-LD (валидный, с ошибками, дубликаты, `@graph`), robots.txt (запреты AI-ботов, `Allow`/`Disallow`, longest-match), llms.txt (валидный, без H1/summary, HTML вместо Markdown, проверка битых внутренних ссылок), скоринг before/after, diff, экранирование недоверенного текста в HTML-отчёте.
+
+## Ограничения (честно)
+
+- **Нет обещаний ранжирования.** Наличие `llms.txt`, JSON-LD и метаданных — это техническая и семантическая готовность. Конкретные AI-системы могут игнорировать `llms.txt` или не цитировать сайт; аудитор этого не гарантирует и не проверяет выдачу ChatGPT/Perplexity.
+- **Нет рендеринга JavaScript.** Аудитор читает исходный HTML. Текст, который появляется только после выполнения JS, считается недоступным — это намеренная проверка «читаемости без JS», а не полноценный браузер.
+- **Не SEO-комбайн.** Нет проверки обратных ссылок, позиций, скорости загрузки, Core Web Vitals, поведенческих факторов.
+- **Ограниченный набор Schema.org.** Валидируются только 8 типов (7 из брифа + `WebPage` как базовая страница). Валидность здесь — внутренняя проверка обязательных/рекомендуемых полей, а не официальная валидация Google Rich Results.
+- **robots.txt — не контроль доступа.** Это добровольная директива для краулеров; запрет или разрешение в нём не гарантирует поведение конкретного бота.
+- **Внешние ссылки из llms.txt не проверяются** (только внутренние, на том же хосте).
+- **Никаких выдуманных фактов.** Аудитор только читает и проверяет; данные для JSON-LD и `llms.txt` должны браться из подтверждённого контента сайта. Skill прямо запрещает придумывать адреса, телефоны, цены, рейтинги и отзывы.
+- **Имена MCP-инструментов** в `SKILL.md` приведены по брифу; перед вызовом агент обязан сверяться с реальной схемой подключённого MCP-сервера (например, операции `content_get`/`content_put` выполняются через `files_read`/`files_write`, а `quarantine_status`/`quarantine_unlock` — через `modules_read`/`modules_write`).

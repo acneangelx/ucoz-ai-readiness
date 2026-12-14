@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>uCoz AI Readiness</title>
+<meta name="description" content="uCoz AI / Agent Readiness (IDEA 12): аудит и подготовка uCoz-сайта к AI-поиску. Демо: 26 → 95 (+69).">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#f5f7fb;--panel:#fff;--fg:#0f172a;--muted:#5c6779;--line:#e3e7ef;
+  --accent:#2f5cff;--accent-bg:#edf1ff;--good:#0e9f6e;--good-bg:#e6f7f0;
+  --warn:#b54708;--warn-bg:#fff3e2;--bad:#d92d20;
+  --shadow:0 1px 2px rgba(16,24,40,.06),0 8px 24px rgba(16,24,40,.05);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#0a1020;--panel:#121a2b;--fg:#e6ebf5;--muted:#96a3ba;--line:#22304a;
+  --accent:#8aa8ff;--accent-bg:#18213a;--good:#3ddc97;--good-bg:#0f2b22;--warn:#fbbf24;--warn-bg:#2a2110;--bad:#ff7a70;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35)}
+}
+:root[data-theme="dark"]{--bg:#0a1020;--panel:#121a2b;--fg:#e6ebf5;--muted:#96a3ba;--line:#22304a;
+  --accent:#8aa8ff;--accent-bg:#18213a;--good:#3ddc97;--good-bg:#0f2b22;--warn:#fbbf24;--warn-bg:#2a2110;--bad:#ff7a70;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35)}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,"Noto Sans",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1040px;margin:0 auto;padding:32px 16px 72px}
+header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+.eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:700}
+h1{font-size:clamp(26px,5vw,40px);line-height:1.15;margin:6px 0 10px}
+h2{font-size:22px;margin:0 0 14px}
+.lead{color:var(--muted);max-width:720px;margin:0}
+.theme{border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:999px;padding:8px 14px;cursor:pointer;font:inherit;font-size:14px;white-space:nowrap}
+section{margin-top:40px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:24px}
+.hero{display:flex;flex-wrap:wrap;gap:24px;align-items:center;justify-content:space-between}
+.score{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.score .num{font-size:clamp(48px,10vw,84px);font-weight:800;letter-spacing:-.02em;line-height:1}
+.score .from{color:var(--bad)}.score .to{color:var(--good)}.score .arrow{color:var(--muted);font-size:clamp(28px,6vw,48px)}
+.delta{background:var(--good-bg);color:var(--good);font-weight:700;border-radius:999px;padding:6px 14px;font-size:20px}
+.stats{display:flex;gap:12px;flex-wrap:wrap}
+.stat{background:var(--accent-bg);border-radius:12px;padding:10px 16px;min-width:110px}
+.stat b{display:block;font-size:24px}.stat span{font-size:13px;color:var(--muted)}
+.table-wrap{overflow-x:auto;margin-top:20px}
+table{border-collapse:collapse;width:100%;min-width:420px}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line)}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td.up{color:var(--good);font-weight:700}
+tfoot td{font-weight:700;border-bottom:0}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;align-items:center}
+.chip{background:var(--accent-bg);color:var(--accent);border-radius:999px;padding:4px 12px;font-weight:600;font-size:14px;font-family:ui-monospace,Consolas,monospace}
+.btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.btn{display:block;text-decoration:none;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow);transition:border-color .15s,transform .15s}
+.btn:hover,.btn:focus-visible{border-color:var(--accent);transform:translateY(-1px);outline:none}
+.btn b{display:block;color:var(--accent)}.btn small{color:var(--muted);word-break:break-all}
+.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow)}
+figure a{display:block;cursor:zoom-in}
+figure a:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+figure img{display:block;width:100%;height:auto;background:#000}
+figcaption{padding:12px 14px;font-size:14px;color:var(--muted)}
+figcaption b{color:var(--fg)}
+pre{background:#0b1220;color:#e6ebf5;border-radius:12px;padding:16px;overflow-x:auto;font:13.5px/1.55 ui-monospace,Consolas,monospace;margin:0}
+.steps{display:grid;gap:14px}
+.steps h3{margin:0 0 6px;font-size:16px}
+ul.limits{margin:0;padding-left:20px}ul.limits li{margin:6px 0}
+.note{background:var(--warn-bg);border-radius:12px;padding:12px 16px;margin-top:16px;font-size:14px}
+footer{margin-top:48px;color:var(--muted);font-size:13px}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div>
+    <div class="eyebrow">IDEA 12</div>
+    <h1>uCoz AI / Agent Readiness (IDEA 12)</h1>
+    <p class="lead">Аудитор и Agent Skill, которые готовят uCoz-сайт к чтению AI-краулерами и агентами: <code>llms.txt</code>, <code>robots.txt</code>, Schema.org (JSON-LD), метаданные и HTML-семантика.<br>
+    Правки вносятся через uCoz MCP с бэкапом и проверкой карантина, результат измеряется одним CLI без внешних зависимостей.</p>
+  </div>
+  <button class="theme" id="theme" type="button" aria-label="Переключить тему">Тема</button>
+</header>
+
+<section aria-labelledby="ba">
+  <h2 id="ba">Было → Стало</h2>
+  <div class="card">
+    <div class="hero">
+      <div class="score" aria-label="Оценка выросла с 26 до 95, плюс 69">
+        <span class="num from">26</span><span class="arrow">→</span><span class="num to">95</span>
+        <span class="delta">+69</span>
+      </div>
+      <div class="stats">
+        <div class="stat"><b>24</b><span>проблемы закрыты</span></div>
+        <div class="stat"><b>0</b><span>критичных (было 10)</span></div>
+        <div class="stat"><b>63</b><span>проверки пройдены (было 25)</span></div>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Категория</th><th class="n">Было</th><th class="n">Стало</th><th class="n">Δ</th></tr></thead>
+        <tbody>
+          <tr><td>Обнаружение и индексация</td><td class="n">13/25</td><td class="n">25/25</td><td class="n up">+12</td></tr>
+          <tr><td>Структурированные данные</td><td class="n">0/30</td><td class="n">28/30</td><td class="n up">+28</td></tr>
+          <tr><td>Метаданные и семантика</td><td class="n">13/25</td><td class="n">22/25</td><td class="n up">+9</td></tr>
+          <tr><td>Контент для AI-агентов</td><td class="n">0/20</td><td class="n">20/20</td><td class="n up">+20</td></tr>
+        </tbody>
+        <tfoot><tr><td>Итого</td><td class="n">26</td><td class="n">95</td><td class="n up">+69</td></tr></tfoot>
+      </table>
+    </div>
+    <div class="chips" aria-label="Добавленные типы Schema.org">
+      <span style="color:var(--muted);font-size:14px">Добавленные типы Schema.org:</span>
+      <span class="chip">Organization</span><span class="chip">WebSite</span><span class="chip">FAQPage</span>
+    </div>
+    <p style="color:var(--muted);font-size:14px;margin:16px 0 0">Демо-сайт: кофейня «Зерно» на uCoz, 4 страницы, аудит с <code>--max-pages 12</code>. Что изменилось: <code>/llms.txt</code> 404 → 200; <code>robots.txt</code> без запрета AI-ботов и с <code>Sitemap:</code>; JSON-LD, <code>meta description</code>, <code>og:title</code>, <code>og:description</code>, <code>twitter:card</code>, <code>canonical</code> на всех страницах; один <code>&lt;h1&gt;</code> на главной; <code>alt</code> у иконок.</p>
+  </div>
+</section>
+
+<section aria-labelledby="live">
+  <h2 id="live">Проверить вживую</h2>
+  <div class="btns">
+    <a class="btn" href="https://zerno-coffee.usite.pro/" target="_blank" rel="noopener"><b>Демо-сайт</b><small>zerno-coffee.usite.pro</small></a>
+    <a class="btn" href="https://zerno-coffee.usite.pro/llms.txt" target="_blank" rel="noopener"><b>/llms.txt</b><small>zerno-coffee.usite.pro/llms.txt</small></a>
+    <a class="btn" href="https://validator.schema.org/#url=https%3A%2F%2Fzerno-coffee.usite.pro%2F" target="_blank" rel="noopener"><b>Schema.org Validator</b><small>проверка JSON-LD главной</small></a>
+    <a class="btn" href="https://github.com/acneangelx/ucoz-ai-readiness" target="_blank" rel="noopener"><b>Репозиторий на GitHub</b><small>github.com/acneangelx/ucoz-ai-readiness</small></a>
+  </div>
+</section>
+
+<section aria-labelledby="gal">
+  <h2 id="gal">Как это выглядело</h2>
+  <div class="gallery">
+    <figure><a href="screenshots/01-mcp-run.png" target="_blank" rel="noopener"><img src="screenshots/01-mcp-run.png" alt="Вызовы uCoz MCP: выбор сайта и чтение шаблона страниц" loading="lazy"></a><figcaption><b>1. Работа через uCoz MCP.</b> Агент выбирает сайт и читает шаблон страниц перед правкой.</figcaption></figure>
+    <figure><a href="screenshots/02-before-after.png" target="_blank" rel="noopener"><img src="screenshots/02-before-after.png" alt="Итоговая таблица Было и Стало в терминале" loading="lazy"></a><figcaption><b>2. Итог «Было → Стало».</b> Оценки по категориям и изменения на сайте.</figcaption></figure>
+    <figure><a href="screenshots/03-llms-txt.png" target="_blank" rel="noopener"><img src="screenshots/03-llms-txt.png" alt="Файл llms.txt, открытый в браузере" loading="lazy"></a><figcaption><b>3. Живой <code>/llms.txt</code>.</b> Описание, четыре раздела сайта и краткие подробности, всё со страниц сайта.</figcaption></figure>
+    <figure><a href="screenshots/04-schema-validator.png" target="_blank" rel="noopener"><img src="screenshots/04-schema-validator.png" alt="Schema.org Validator: WebSite без ошибок и предупреждений" loading="lazy"></a><figcaption><b>4. Schema.org Validator.</b> Узел <code>WebSite</code> на главной: нет ошибок и нет предупреждений.</figcaption></figure>
+  </div>
+</section>
+
+<section aria-labelledby="qs">
+  <h2 id="qs">Быстрый старт за 1 минуту</h2>
+  <div class="card steps">
+    <div>
+      <h3>1. Установите навык</h3>
+      <p style="margin:0 0 8px;color:var(--muted)">Скопируйте папку навыка в каталог навыков вашего агента (например, <code>.claude/skills/</code>) и подключите MCP uCoz из <code>.mcp.json</code>.</p>
+      <pre>git clone https://github.com/acneangelx/ucoz-ai-readiness
+cd ucoz-ai-readiness
+cp -r skills/ucoz-ai-readiness-skill ~/.claude/skills/</pre>
+    </div>
+    <div>
+      <h3>2. Запустите аудит (только стандартная библиотека Python 3.9+)</h3>
+      <pre>python scripts/ai_readiness_audit.py audit https://example.com --max-pages 12 \
+  --out reports/before.json --md reports/before.md --html reports/before.html
+python scripts/ai_readiness_audit.py validate-llms https://example.com/llms.txt
+python scripts/ai_readiness_audit.py validate-jsonld https://example.com/
+python scripts/ai_readiness_audit.py diff reports/before.json reports/after.json \
+  --md reports/diff.md --html reports/report.html</pre>
+    </div>
+    <div>
+      <h3>3. Прогоните тесты (офлайн, 26 тестов)</h3>
+      <pre>python -m unittest discover -s tests -v</pre>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="lim">
+  <h2 id="lim">Ограничения</h2>
+  <div class="card">
+    <ul class="limits">
+      <li>Оценка показывает <b>техническую и семантическую готовность</b>. Она не обещает попадание, цитирование или ранжирование в ChatGPT, Perplexity, Claude, Google AI и других системах.</li>
+      <li>Аудитор не выполняет JavaScript и не проверяет индексацию и выдачу.</li>
+      <li><code>robots.txt</code> и <code>llms.txt</code> — добровольные сигналы для краулеров, а не контроль доступа.</li>
+      <li>Валидность JSON-LD проверяется внутренним набором правил, это не официальное одобрение Google Rich Results.</li>
+    </ul>
+    <div class="note"><b>Почему итог 95, а не 100.</b> Мы не добавляли <code>og:image</code>: на сайте нет реальных фотографий. Мы не использовали <code>LocalBusiness</code> и не заполняли <code>address</code>, <code>logo</code>, <code>sameAs</code>, <code>contactPoint</code>: на сайте нет подтверждённого адреса, логотипа, профилей и контактов. Навык запрещает выдумывать факты, поэтому остались 7 предупреждений.</div>
+  </div>
+</section>
+
+<footer>
+  Данные страницы взяты из <code>demo/before.json</code> и <code>demo/after.json</code> (аудит от 2026-12-14). Подробный отчёт: <a href="report.html">report.html</a>.
+</footer>
+
+</div>
+<script>
+(function(){
+  var b=document.getElementById('theme'),r=document.documentElement;
+  try{var s=localStorage.getItem('theme');if(s)r.setAttribute('data-theme',s)}catch(e){}
+  b.addEventListener('click',function(){
+    var dark=r.getAttribute('data-theme')==='dark'||(!r.getAttribute('data-theme')&&matchMedia('(prefers-color-scheme: dark)').matches);
+    var n=dark?'light':'dark';r.setAttribute('data-theme',n);
+    try{localStorage.setItem('theme',n)}catch(e){}
+  });
+})();
+</script>
+</body>
+</html>

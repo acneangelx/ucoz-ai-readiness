@@ -1,0 +1,889 @@
+{
+  "tool": "uCoz AI Readiness Auditor",
+  "version": "1.0",
+  "generated_at": "2026-12-14T22:25:57Z",
+  "url": "https://zerno-coffee.usite.pro",
+  "site_url": "https://zerno-coffee.usite.pro/",
+  "score": 95,
+  "categories": {
+    "discovery": {
+      "label": "Обнаружение и индексация",
+      "score": 25,
+      "max": 25
+    },
+    "structured_data": {
+      "label": "Структурированные данные",
+      "score": 28,
+      "max": 30
+    },
+    "metadata": {
+      "label": "Метаданные и семантика",
+      "score": 22,
+      "max": 25
+    },
+    "agent_content": {
+      "label": "Контент для AI-агентов",
+      "score": 20,
+      "max": 20
+    }
+  },
+  "summary": {
+    "critical": 0,
+    "warning": 7,
+    "pass": 63
+  },
+  "issues": [
+    {
+      "id": "jsonld.recommended_fields",
+      "category": "structured_data",
+      "weight": 8,
+      "status": "warning",
+      "message": "Рекомендуемых полей не хватает: 6.",
+      "page": null,
+      "ratio": 0.333,
+      "details": {
+        "messages": [
+          "Organization: рекомендуется добавить «logo».",
+          "Organization: рекомендуется добавить «sameAs».",
+          "Organization: рекомендуется добавить «contactPoint».",
+          "Organization: рекомендуется добавить «address».",
+          "WebSite: рекомендуется добавить «potentialAction».",
+          "WebSite: рекомендуется добавить «description»."
+        ]
+      },
+      "key": "structured_data|jsonld.recommended_fields|-"
+    },
+    {
+      "id": "content.visible_text",
+      "category": "metadata",
+      "weight": 8,
+      "status": "warning",
+      "message": "Видимого текста без JS: 414 символов.",
+      "page": "https://zerno-coffee.usite.pro/index/0-2",
+      "ratio": 0.345,
+      "details": {},
+      "key": "metadata|content.visible_text|https://zerno-coffee.usite.pro/index/0-2"
+    },
+    {
+      "id": "content.visible_text",
+      "category": "metadata",
+      "weight": 8,
+      "status": "warning",
+      "message": "Видимого текста без JS: 543 символов.",
+      "page": "https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4",
+      "ratio": 0.453,
+      "details": {},
+      "key": "metadata|content.visible_text|https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4"
+    },
+    {
+      "id": "meta.og_image",
+      "category": "metadata",
+      "weight": 6,
+      "status": "warning",
+      "message": "Нет og:image.",
+      "page": "https://zerno-coffee.usite.pro/",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.og_image|https://zerno-coffee.usite.pro/"
+    },
+    {
+      "id": "meta.og_image",
+      "category": "metadata",
+      "weight": 6,
+      "status": "warning",
+      "message": "Нет og:image.",
+      "page": "https://zerno-coffee.usite.pro/index/0-2",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.og_image|https://zerno-coffee.usite.pro/index/0-2"
+    },
+    {
+      "id": "meta.og_image",
+      "category": "metadata",
+      "weight": 6,
+      "status": "warning",
+      "message": "Нет og:image.",
+      "page": "https://zerno-coffee.usite.pro/index/0-3",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.og_image|https://zerno-coffee.usite.pro/index/0-3"
+    },
+    {
+      "id": "meta.og_image",
+      "category": "metadata",
+      "weight": 6,
+      "status": "warning",
+      "message": "Нет og:image.",
+      "page": "https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.og_image|https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4"
+    },
+    {
+      "id": "homepage.indexable",
+      "category": "discovery",
+      "weight": 6,
+      "status": "pass",
+      "message": "На главной нет noindex.",
+      "page": null,
+      "ratio": null,
+      "details": {},
+      "key": "discovery|homepage.indexable|-"
+    },
+    {
+      "id": "robots.ai_bots",
+      "category": "discovery",
+      "weight": 10,
+      "status": "pass",
+      "message": "AI-боты (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended) не заблокированы.",
+      "page": null,
+      "ratio": 1.0,
+      "details": {},
+      "key": "discovery|robots.ai_bots|-"
+    },
+    {
+      "id": "robots.allows_root",
+      "category": "discovery",
+      "weight": 10,
+      "status": "pass",
+      "message": "Для всех ботов корень сайта открыт.",
+      "page": null,
+      "ratio": null,
+      "details": {},
+      "key": "discovery|robots.allows_root|-"
+    },
+    {
+      "id": "robots.present",
+      "category": "discovery",
+      "weight": 8,
+      "status": "pass",
+      "message": "robots.txt доступен.",
+      "page": null,
+      "ratio": null,
+      "details": {},
+      "key": "discovery|robots.present|-"
+    },
+    {
+      "id": "robots.sitemap_ref",
+      "category": "discovery",
+      "weight": 3,
+      "status": "pass",
+      "message": "robots.txt ссылается на sitemap.",
+      "page": null,
+      "ratio": null,
+      "details": {},
+      "key": "discovery|robots.sitemap_ref|-"
+    },
+    {
+      "id": "sitemap.present",
+      "category": "discovery",
+      "weight": 8,
+      "status": "pass",
+      "message": "sitemap.xml найден и является XML-картой.",
+      "page": null,
+      "ratio": null,
+      "details": {},
+      "key": "discovery|sitemap.present|-"
+    },
+    {
+      "id": "sitemap.urls",
+      "category": "discovery",
+      "weight": 4,
+      "status": "pass",
+      "message": "URL в карте сайта: 1.",
+      "page": null,
+      "ratio": null,
+      "details": {},
+      "key": "discovery|sitemap.urls|-"
+    },
+    {
+      "id": "jsonld.coverage",
+      "category": "structured_data",
+      "weight": 5,
+      "status": "pass",
+      "message": "Покрытие типов: FAQPage, Organization, WebSite.",
+      "page": null,
+      "ratio": null,
+      "details": {},
+      "key": "structured_data|jsonld.coverage|-"
+    },
+    {
+      "id": "jsonld.duplicates",
+      "category": "structured_data",
+      "weight": 5,
+      "status": "pass",
+      "message": "Дубликатов JSON-LD нет.",
+      "page": null,
+      "ratio": null,
+      "details": {},
+      "key": "structured_data|jsonld.duplicates|-"
+    },
+    {
+      "id": "jsonld.identity",
+      "category": "structured_data",
+      "weight": 8,
+      "status": "pass",
+      "message": "На главной есть сущность организации/сайта.",
+      "page": null,
+      "ratio": null,
+      "details": {},
+      "key": "structured_data|jsonld.identity|-"
+    },
+    {
+      "id": "jsonld.present",
+      "category": "structured_data",
+      "weight": 10,
+      "status": "pass",
+      "message": "Блоков JSON-LD найдено: 2.",
+      "page": null,
+      "ratio": null,
+      "details": {},
+      "key": "structured_data|jsonld.present|-"
+    },
+    {
+      "id": "jsonld.required_fields",
+      "category": "structured_data",
+      "weight": 18,
+      "status": "pass",
+      "message": "Обязательные поля JSON-LD заполнены.",
+      "page": null,
+      "ratio": 1.0,
+      "details": {
+        "messages": []
+      },
+      "key": "structured_data|jsonld.required_fields|-"
+    },
+    {
+      "id": "jsonld.supported_types",
+      "category": "structured_data",
+      "weight": 10,
+      "status": "pass",
+      "message": "Узлов поддерживаемых типов: 3 из 3.",
+      "page": null,
+      "ratio": 1.0,
+      "details": {},
+      "key": "structured_data|jsonld.supported_types|-"
+    },
+    {
+      "id": "jsonld.valid_json",
+      "category": "structured_data",
+      "weight": 10,
+      "status": "pass",
+      "message": "Ошибок парсинга JSON-LD: 0.",
+      "page": null,
+      "ratio": 1.0,
+      "details": {},
+      "key": "structured_data|jsonld.valid_json|-"
+    },
+    {
+      "id": "content.visible_text",
+      "category": "metadata",
+      "weight": 8,
+      "status": "pass",
+      "message": "Видимого текста без JS: 878 символов.",
+      "page": "https://zerno-coffee.usite.pro/",
+      "ratio": 0.732,
+      "details": {},
+      "key": "metadata|content.visible_text|https://zerno-coffee.usite.pro/"
+    },
+    {
+      "id": "content.visible_text",
+      "category": "metadata",
+      "weight": 8,
+      "status": "pass",
+      "message": "Видимого текста без JS: 1076 символов.",
+      "page": "https://zerno-coffee.usite.pro/index/0-3",
+      "ratio": 0.897,
+      "details": {},
+      "key": "metadata|content.visible_text|https://zerno-coffee.usite.pro/index/0-3"
+    },
+    {
+      "id": "headings.h1",
+      "category": "metadata",
+      "weight": 10,
+      "status": "pass",
+      "message": "Ровно один <h1>.",
+      "page": "https://zerno-coffee.usite.pro/",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|headings.h1|https://zerno-coffee.usite.pro/"
+    },
+    {
+      "id": "headings.h1",
+      "category": "metadata",
+      "weight": 10,
+      "status": "pass",
+      "message": "Ровно один <h1>.",
+      "page": "https://zerno-coffee.usite.pro/index/0-2",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|headings.h1|https://zerno-coffee.usite.pro/index/0-2"
+    },
+    {
+      "id": "headings.h1",
+      "category": "metadata",
+      "weight": 10,
+      "status": "pass",
+      "message": "Ровно один <h1>.",
+      "page": "https://zerno-coffee.usite.pro/index/0-3",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|headings.h1|https://zerno-coffee.usite.pro/index/0-3"
+    },
+    {
+      "id": "headings.h1",
+      "category": "metadata",
+      "weight": 10,
+      "status": "pass",
+      "message": "Ровно один <h1>.",
+      "page": "https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|headings.h1|https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4"
+    },
+    {
+      "id": "headings.hierarchy",
+      "category": "metadata",
+      "weight": 6,
+      "status": "pass",
+      "message": "Иерархия заголовков последовательная.",
+      "page": "https://zerno-coffee.usite.pro/",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|headings.hierarchy|https://zerno-coffee.usite.pro/"
+    },
+    {
+      "id": "headings.hierarchy",
+      "category": "metadata",
+      "weight": 6,
+      "status": "pass",
+      "message": "Иерархия заголовков последовательная.",
+      "page": "https://zerno-coffee.usite.pro/index/0-2",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|headings.hierarchy|https://zerno-coffee.usite.pro/index/0-2"
+    },
+    {
+      "id": "headings.hierarchy",
+      "category": "metadata",
+      "weight": 6,
+      "status": "pass",
+      "message": "Иерархия заголовков последовательная.",
+      "page": "https://zerno-coffee.usite.pro/index/0-3",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|headings.hierarchy|https://zerno-coffee.usite.pro/index/0-3"
+    },
+    {
+      "id": "headings.hierarchy",
+      "category": "metadata",
+      "weight": 6,
+      "status": "pass",
+      "message": "Иерархия заголовков последовательная.",
+      "page": "https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|headings.hierarchy|https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4"
+    },
+    {
+      "id": "images.alt",
+      "category": "metadata",
+      "weight": 8,
+      "status": "pass",
+      "message": "У всех изображений есть alt (2).",
+      "page": "https://zerno-coffee.usite.pro/",
+      "ratio": 1.0,
+      "details": {},
+      "key": "metadata|images.alt|https://zerno-coffee.usite.pro/"
+    },
+    {
+      "id": "images.alt",
+      "category": "metadata",
+      "weight": 8,
+      "status": "pass",
+      "message": "У всех изображений есть alt (1).",
+      "page": "https://zerno-coffee.usite.pro/index/0-2",
+      "ratio": 1.0,
+      "details": {},
+      "key": "metadata|images.alt|https://zerno-coffee.usite.pro/index/0-2"
+    },
+    {
+      "id": "meta.canonical",
+      "category": "metadata",
+      "weight": 8,
+      "status": "pass",
+      "message": "Canonical задан.",
+      "page": "https://zerno-coffee.usite.pro/",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.canonical|https://zerno-coffee.usite.pro/"
+    },
+    {
+      "id": "meta.canonical",
+      "category": "metadata",
+      "weight": 8,
+      "status": "pass",
+      "message": "Canonical задан.",
+      "page": "https://zerno-coffee.usite.pro/index/0-2",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.canonical|https://zerno-coffee.usite.pro/index/0-2"
+    },
+    {
+      "id": "meta.canonical",
+      "category": "metadata",
+      "weight": 8,
+      "status": "pass",
+      "message": "Canonical задан.",
+      "page": "https://zerno-coffee.usite.pro/index/0-3",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.canonical|https://zerno-coffee.usite.pro/index/0-3"
+    },
+    {
+      "id": "meta.canonical",
+      "category": "metadata",
+      "weight": 8,
+      "status": "pass",
+      "message": "Canonical задан.",
+      "page": "https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.canonical|https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4"
+    },
+    {
+      "id": "meta.description",
+      "category": "metadata",
+      "weight": 12,
+      "status": "pass",
+      "message": "Description в порядке.",
+      "page": "https://zerno-coffee.usite.pro/",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.description|https://zerno-coffee.usite.pro/"
+    },
+    {
+      "id": "meta.description",
+      "category": "metadata",
+      "weight": 12,
+      "status": "pass",
+      "message": "Description в порядке.",
+      "page": "https://zerno-coffee.usite.pro/index/0-2",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.description|https://zerno-coffee.usite.pro/index/0-2"
+    },
+    {
+      "id": "meta.description",
+      "category": "metadata",
+      "weight": 12,
+      "status": "pass",
+      "message": "Description в порядке.",
+      "page": "https://zerno-coffee.usite.pro/index/0-3",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.description|https://zerno-coffee.usite.pro/index/0-3"
+    },
+    {
+      "id": "meta.description",
+      "category": "metadata",
+      "weight": 12,
+      "status": "pass",
+      "message": "Description в порядке.",
+      "page": "https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.description|https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4"
+    },
+    {
+      "id": "meta.lang",
+      "category": "metadata",
+      "weight": 3,
+      "status": "pass",
+      "message": "Язык страницы: ru.",
+      "page": "https://zerno-coffee.usite.pro/",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.lang|https://zerno-coffee.usite.pro/"
+    },
+    {
+      "id": "meta.lang",
+      "category": "metadata",
+      "weight": 3,
+      "status": "pass",
+      "message": "Язык страницы: ru.",
+      "page": "https://zerno-coffee.usite.pro/index/0-2",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.lang|https://zerno-coffee.usite.pro/index/0-2"
+    },
+    {
+      "id": "meta.lang",
+      "category": "metadata",
+      "weight": 3,
+      "status": "pass",
+      "message": "Язык страницы: ru.",
+      "page": "https://zerno-coffee.usite.pro/index/0-3",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.lang|https://zerno-coffee.usite.pro/index/0-3"
+    },
+    {
+      "id": "meta.lang",
+      "category": "metadata",
+      "weight": 3,
+      "status": "pass",
+      "message": "Язык страницы: ru.",
+      "page": "https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.lang|https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4"
+    },
+    {
+      "id": "meta.og_description",
+      "category": "metadata",
+      "weight": 5,
+      "status": "pass",
+      "message": "og:description задан.",
+      "page": "https://zerno-coffee.usite.pro/",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.og_description|https://zerno-coffee.usite.pro/"
+    },
+    {
+      "id": "meta.og_description",
+      "category": "metadata",
+      "weight": 5,
+      "status": "pass",
+      "message": "og:description задан.",
+      "page": "https://zerno-coffee.usite.pro/index/0-2",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.og_description|https://zerno-coffee.usite.pro/index/0-2"
+    },
+    {
+      "id": "meta.og_description",
+      "category": "metadata",
+      "weight": 5,
+      "status": "pass",
+      "message": "og:description задан.",
+      "page": "https://zerno-coffee.usite.pro/index/0-3",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.og_description|https://zerno-coffee.usite.pro/index/0-3"
+    },
+    {
+      "id": "meta.og_description",
+      "category": "metadata",
+      "weight": 5,
+      "status": "pass",
+      "message": "og:description задан.",
+      "page": "https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.og_description|https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4"
+    },
+    {
+      "id": "meta.og_title",
+      "category": "metadata",
+      "weight": 4,
+      "status": "pass",
+      "message": "og:title задан.",
+      "page": "https://zerno-coffee.usite.pro/",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.og_title|https://zerno-coffee.usite.pro/"
+    },
+    {
+      "id": "meta.og_title",
+      "category": "metadata",
+      "weight": 4,
+      "status": "pass",
+      "message": "og:title задан.",
+      "page": "https://zerno-coffee.usite.pro/index/0-2",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.og_title|https://zerno-coffee.usite.pro/index/0-2"
+    },
+    {
+      "id": "meta.og_title",
+      "category": "metadata",
+      "weight": 4,
+      "status": "pass",
+      "message": "og:title задан.",
+      "page": "https://zerno-coffee.usite.pro/index/0-3",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.og_title|https://zerno-coffee.usite.pro/index/0-3"
+    },
+    {
+      "id": "meta.og_title",
+      "category": "metadata",
+      "weight": 4,
+      "status": "pass",
+      "message": "og:title задан.",
+      "page": "https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.og_title|https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4"
+    },
+    {
+      "id": "meta.title",
+      "category": "metadata",
+      "weight": 12,
+      "status": "pass",
+      "message": "<title> в порядке: «Кофейня «Зерно» - Главная».",
+      "page": "https://zerno-coffee.usite.pro/",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.title|https://zerno-coffee.usite.pro/"
+    },
+    {
+      "id": "meta.title",
+      "category": "metadata",
+      "weight": 12,
+      "status": "pass",
+      "message": "<title> в порядке: «Кофейня «Зерно» - Меню и цены».",
+      "page": "https://zerno-coffee.usite.pro/index/0-2",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.title|https://zerno-coffee.usite.pro/index/0-2"
+    },
+    {
+      "id": "meta.title",
+      "category": "metadata",
+      "weight": 12,
+      "status": "pass",
+      "message": "<title> в порядке: «Кофейня «Зерно» - О нас и контакты».",
+      "page": "https://zerno-coffee.usite.pro/index/0-3",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.title|https://zerno-coffee.usite.pro/index/0-3"
+    },
+    {
+      "id": "meta.title",
+      "category": "metadata",
+      "weight": 12,
+      "status": "pass",
+      "message": "<title> в порядке: «Кофейня «Зерно» - Вопросы и ответы».",
+      "page": "https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.title|https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4"
+    },
+    {
+      "id": "meta.twitter_card",
+      "category": "metadata",
+      "weight": 2,
+      "status": "pass",
+      "message": "twitter:card задан.",
+      "page": "https://zerno-coffee.usite.pro/",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.twitter_card|https://zerno-coffee.usite.pro/"
+    },
+    {
+      "id": "meta.twitter_card",
+      "category": "metadata",
+      "weight": 2,
+      "status": "pass",
+      "message": "twitter:card задан.",
+      "page": "https://zerno-coffee.usite.pro/index/0-2",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.twitter_card|https://zerno-coffee.usite.pro/index/0-2"
+    },
+    {
+      "id": "meta.twitter_card",
+      "category": "metadata",
+      "weight": 2,
+      "status": "pass",
+      "message": "twitter:card задан.",
+      "page": "https://zerno-coffee.usite.pro/index/0-3",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.twitter_card|https://zerno-coffee.usite.pro/index/0-3"
+    },
+    {
+      "id": "meta.twitter_card",
+      "category": "metadata",
+      "weight": 2,
+      "status": "pass",
+      "message": "twitter:card задан.",
+      "page": "https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4",
+      "ratio": null,
+      "details": {},
+      "key": "metadata|meta.twitter_card|https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4"
+    },
+    {
+      "id": "llms.h1",
+      "category": "agent_content",
+      "weight": 7,
+      "status": "pass",
+      "message": "Найден H1: «Кофейня «Зерно»».",
+      "page": null,
+      "ratio": 1.0,
+      "details": {},
+      "key": "agent_content|llms.h1|-"
+    },
+    {
+      "id": "llms.links",
+      "category": "agent_content",
+      "weight": 4,
+      "status": "pass",
+      "message": "Найдено ссылок: 4.",
+      "page": null,
+      "ratio": 1.0,
+      "details": {},
+      "key": "agent_content|llms.links|-"
+    },
+    {
+      "id": "llms.links_coverage",
+      "category": "agent_content",
+      "weight": 4,
+      "status": "pass",
+      "message": "В llms.txt 4 ссылок на ключевые ресурсы.",
+      "page": null,
+      "ratio": null,
+      "details": {},
+      "key": "agent_content|llms.links_coverage|-"
+    },
+    {
+      "id": "llms.links_valid",
+      "category": "agent_content",
+      "weight": 8,
+      "status": "pass",
+      "message": "Все внутренние ссылки доступны (4).",
+      "page": null,
+      "ratio": 1.0,
+      "details": {},
+      "key": "agent_content|llms.links_valid|-"
+    },
+    {
+      "id": "llms.not_html",
+      "category": "agent_content",
+      "weight": 6,
+      "status": "pass",
+      "message": "Файл не является HTML-страницей.",
+      "page": null,
+      "ratio": 1.0,
+      "details": {},
+      "key": "agent_content|llms.not_html|-"
+    },
+    {
+      "id": "llms.present",
+      "category": "agent_content",
+      "weight": 12,
+      "status": "pass",
+      "message": "/llms.txt доступен (HTTP 200).",
+      "page": null,
+      "ratio": null,
+      "details": {},
+      "key": "agent_content|llms.present|-"
+    },
+    {
+      "id": "llms.sections",
+      "category": "agent_content",
+      "weight": 6,
+      "status": "pass",
+      "message": "Найдено секций «##»: 2.",
+      "page": null,
+      "ratio": 1.0,
+      "details": {},
+      "key": "agent_content|llms.sections|-"
+    },
+    {
+      "id": "llms.summary",
+      "category": "agent_content",
+      "weight": 7,
+      "status": "pass",
+      "message": "Найдено краткое описание (blockquote «> …»).",
+      "page": null,
+      "ratio": 1.0,
+      "details": {},
+      "key": "agent_content|llms.summary|-"
+    },
+    {
+      "id": "llms.utf8",
+      "category": "agent_content",
+      "weight": 4,
+      "status": "pass",
+      "message": "llms.txt валидный UTF-8.",
+      "page": null,
+      "ratio": null,
+      "details": {},
+      "key": "agent_content|llms.utf8|-"
+    }
+  ],
+  "pages": [
+    {
+      "url": "https://zerno-coffee.usite.pro/",
+      "status": 200,
+      "title": "Кофейня «Зерно» - Главная",
+      "text_chars": 878,
+      "jsonld_blocks": 1
+    },
+    {
+      "url": "https://zerno-coffee.usite.pro/index/0-2",
+      "status": 200,
+      "title": "Кофейня «Зерно» - Меню и цены",
+      "text_chars": 414,
+      "jsonld_blocks": 0
+    },
+    {
+      "url": "https://zerno-coffee.usite.pro/index/0-3",
+      "status": 200,
+      "title": "Кофейня «Зерно» - О нас и контакты",
+      "text_chars": 1076,
+      "jsonld_blocks": 0
+    },
+    {
+      "url": "https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4",
+      "status": 200,
+      "title": "Кофейня «Зерно» - Вопросы и ответы",
+      "text_chars": 543,
+      "jsonld_blocks": 1
+    }
+  ],
+  "entities": {
+    "jsonld_types": [
+      "FAQPage",
+      "Organization",
+      "WebSite"
+    ],
+    "llms_txt": {
+      "url": "https://zerno-coffee.usite.pro/llms.txt",
+      "http_status": 200,
+      "utf8": true,
+      "stats": {
+        "links": 4,
+        "broken": 0,
+        "sections": 2,
+        "chars": 804
+      }
+    },
+    "robots": {
+      "url": "https://zerno-coffee.usite.pro/robots.txt",
+      "http_status": 200,
+      "sitemaps": [
+        "https://zerno-coffee.usite.pro/sitemap.xml"
+      ],
+      "blocked_ai_bots": [],
+      "wildcard_allows_root": true,
+      "ai_bots_allowed": 5,
+      "ai_bots_total": 5
+    },
+    "sitemap": {
+      "url": "https://zerno-coffee.usite.pro/sitemap.xml",
+      "status": 200,
+      "urls": 1,
+      "valid": true,
+      "error": ""
+    }
+  },
+  "limits": {
+    "max_pages": 12,
+    "pages_audited": 4
+  },
+  "disclaimer": "Оценка отражает техническую и семантическую готовность сайта к AI-поиску. Она не гарантирует попадание в ответы ChatGPT, Perplexity или других AI-систем и не является обещанием ранжирования."
+}

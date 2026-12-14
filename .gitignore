@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+reports/
+.env
+.DS_Store
+.claude/
