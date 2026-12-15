@@ -289,5 +289,61 @@ class DiffAndRenderTests(unittest.TestCase):
             self.assertIn("<!doctype html>", html_path.read_text(encoding="utf-8").lower())
 
 
+class PlanTests(unittest.TestCase):
+    def test_plan_drafts_are_valid_and_do_not_invent_facts(self) -> None:
+        plan = audit.build_plan(str(FIXTURES / "before"), max_pages=12)
+        drafts = plan["drafts"]
+
+        # Черновик llms.txt проходит валидатор и ссылается только на реальные страницы.
+        self.assertTrue(plan["llms_check"]["ok"])
+        self.assertTrue(audit.check_llms_text(drafts["llms_txt"])["ok"])
+        self.assertIn("http://fixture.local/", drafts["llms_txt"])
+        self.assertIn("# Кофейня «Зерно»", drafts["llms_txt"])
+
+        # Черновик JSON-LD валиден: Organization + WebSite, без критичных ошибок.
+        self.assertEqual(
+            [node["@type"] for node in drafts["jsonld"]["@graph"]],
+            ["Organization", "WebSite"],
+        )
+        analysis = audit.analyze_jsonld_blocks([{"data": drafts["jsonld"], "error": None}])
+        critical = [issue for issue in analysis["issues"] if issue["level"] == "critical"]
+        self.assertEqual(critical, [])
+
+        # Ничего не выдумано: нет телефонов, адресов, цен и рейтингов.
+        serialized = json.dumps(drafts, ensure_ascii=False)
+        for forbidden in (
+            "telephone",
+            "streetAddress",
+            "PostalAddress",
+            "priceRange",
+            "aggregateRating",
+            "+7",
+        ):
+            self.assertNotIn(forbidden, serialized)
+
+        # Недостающие факты перечислены для владельца сайта, а не придуманы.
+        fields = [item["field"] for item in plan["missing_facts"]]
+        self.assertTrue(any("Адрес" in field for field in fields))
+        self.assertTrue(any("Телефон" in field for field in fields))
+
+    def test_plan_robots_draft_unblocks_ai_bots_and_keeps_admin_closed(self) -> None:
+        plan = audit.build_plan(str(FIXTURES / "before"), max_pages=12)
+
+        # В фикстуре «до» GPTBot и PerplexityBot закрыты, значит правка нужна.
+        self.assertTrue(plan["drafts"]["robots"]["needs_change"])
+
+        groups, sitemaps = audit.parse_robots(plan["drafts"]["robots"]["text"])
+        for bot in audit.CORE_AI_BOTS:
+            self.assertTrue(audit.robots_allows(groups, bot, "/"), bot)
+
+        # Служебные разделы остаются закрытыми, sitemap указан.
+        self.assertFalse(audit.robots_allows(groups, "SomeBot", "/admin"))
+        self.assertEqual(sitemaps, ["http://fixture.local/sitemap.xml"])
+
+    def test_plan_for_ready_site_does_not_touch_robots(self) -> None:
+        plan = audit.build_plan(str(FIXTURES / "after"), max_pages=12)
+        self.assertFalse(plan["drafts"]["robots"]["needs_change"])
+
+
 if __name__ == "__main__":
     unittest.main()

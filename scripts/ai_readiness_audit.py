@@ -14,6 +14,10 @@ uCoz AI Readiness Auditor
                      Score (0–100) по 4 категориям.
   validate-llms    — валидирует llms.txt (файл или URL) перед загрузкой.
   validate-jsonld  — валидирует JSON-LD (файл .json, HTML-файл или живой URL).
+  plan             — режим «дал ссылку, покажи что делать»: аудит + черновики
+                     llms.txt и JSON-LD из подтверждённого текста страниц +
+                     список фактов, которых не хватает. Ничего не записывает
+                     на сайт и не выдумывает данные.
   diff             — сравнивает два JSON-отчёта «Было -> Стало» и генерирует
                      Markdown и самодостаточную HTML-презентацию.
 
@@ -429,6 +433,16 @@ def make_fetcher(target: str, timeout: float = DEFAULT_TIMEOUT) -> Tuple[Any, st
 
 SKIP_TAGS = {"script", "style", "noscript", "template", "svg", "iframe", "canvas", "object"}
 HEADING_TAGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
+# Теги, текст которых собирается как отдельный абзац для черновиков llms.txt.
+PARA_TAGS = {"p", "li", "blockquote", "dd", "figcaption"}
+# Абзацы короче этого порога (подписи, «Подробнее», копирайты) в черновики не берём.
+MIN_PARAGRAPH_CHARS = 40
+# Блочные теги, которые по правилам HTML неявно закрывают открытый <p>.
+PARAGRAPH_CLOSERS = HEADING_TAGS | {
+    "address", "article", "aside", "blockquote", "details", "div", "dl",
+    "fieldset", "figcaption", "figure", "footer", "form", "header", "hr",
+    "li", "main", "menu", "nav", "ol", "p", "pre", "section", "table", "ul",
+}
 
 
 class PageParser(HTMLParser):
@@ -441,12 +455,15 @@ class PageParser(HTMLParser):
         self.headings: List[Tuple[int, str]] = []
         self.images: List[Dict[str, Optional[str]]] = []
         self.links: List[str] = []
+        # Текст абзацев из HTML без JS — материал для черновиков llms.txt.
+        self.paragraphs: List[str] = []
         self.robots = ""
         self._skip_depth = 0
         self._skip_stack: List[str] = []
         self._in_title = False
         self._heading_buf: Optional[List[str]] = None
         self._heading_level = 0
+        self._para_buf: Optional[List[str]] = None
         self._text_parts: List[str] = []
 
     # -- внутреннее ------------------------------------------------------
@@ -459,6 +476,13 @@ class PageParser(HTMLParser):
             self.headings.append((self._heading_level, text))
             self._heading_buf = None
 
+    def _flush_paragraph(self) -> None:
+        if self._para_buf is not None:
+            text = normalize_space(" ".join(self._para_buf))
+            if len(text) >= MIN_PARAGRAPH_CHARS and text not in self.paragraphs:
+                self.paragraphs.append(text)
+            self._para_buf = None
+
     # -- HTMLParser ------------------------------------------------------
     def handle_starttag(self, tag: str, attrs: Sequence[Tuple[str, Optional[str]]]) -> None:
         tag = tag.lower()
@@ -467,6 +491,11 @@ class PageParser(HTMLParser):
             self._skip_depth += 1
             self._skip_stack.append(tag)
             return
+        if tag in PARA_TAGS:
+            self._flush_paragraph()
+            self._para_buf = []
+        elif tag in PARAGRAPH_CLOSERS and self._para_buf is not None:
+            self._flush_paragraph()
         if tag == "html":
             self.lang = a.get("lang", "") or self.lang
         elif tag == "title":
@@ -494,6 +523,8 @@ class PageParser(HTMLParser):
                 self.links.append(href)
         elif tag == "br":
             self._text_parts.append(" ")
+            if self._para_buf is not None:
+                self._para_buf.append(" ")
 
     def handle_startendtag(self, tag: str, attrs: Sequence[Tuple[str, Optional[str]]]) -> None:
         self.handle_starttag(tag, attrs)
@@ -506,6 +537,8 @@ class PageParser(HTMLParser):
                 self._skip_stack.pop()
             self._skip_depth = max(0, self._skip_depth - 1)
             return
+        if tag in PARA_TAGS:
+            self._flush_paragraph()
         if tag == "title":
             self._in_title = False
         elif tag in HEADING_TAGS:
@@ -519,11 +552,14 @@ class PageParser(HTMLParser):
             return
         if self._heading_buf is not None:
             self._heading_buf.append(data)
+        if self._para_buf is not None:
+            self._para_buf.append(data)
         self._text_parts.append(data)
 
     def close(self) -> None:
         super().close()
         self._flush_heading()
+        self._flush_paragraph()
 
     # -- результаты ------------------------------------------------------
     @property
@@ -1727,6 +1763,11 @@ details summary{cursor:pointer;color:var(--muted);font-size:13.5px;font-weight:6
 .compare{width:100%;border-collapse:collapse}
 .compare td,.compare th{padding:9px 12px}
 .nowrap{white-space:nowrap}
+.tag{display:inline-block;font-size:12px;color:var(--muted);font-weight:500;margin-left:8px}
+.actions{margin:0;padding-left:20px;display:grid;gap:14px}
+.actions li h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 4px;font-size:15px}
+.actions li p{margin:4px 0}
+pre{background:#0b1220;color:#e6ebf5;border-radius:12px;padding:14px;overflow-x:auto;font:13px/1.5 ui-monospace,Consolas,monospace;margin:0;white-space:pre-wrap;word-break:break-word}
 @media (max-width:560px){.wrap{padding:24px 16px 56px}.panel{padding:18px}td.url{display:none}}
 """
 
@@ -2205,6 +2246,831 @@ def validate_jsonld_source(source: str, duration: float = DEFAULT_TIMEOUT) -> Di
 
 
 # ---------------------------------------------------------------------------
+# plan: «дай ссылку — покажи, что делать»
+# ---------------------------------------------------------------------------
+
+SOCIAL_HOSTS = (
+    "vk.com", "t.me", "telegram.me", "ok.ru", "youtube.com", "youtu.be",
+    "dzen.ru", "zen.yandex.ru", "rutube.ru", "instagram.com", "facebook.com",
+    "twitter.com", "x.com", "github.com", "linkedin.com",
+)
+TITLE_SEPARATORS = (" — ", " – ", " | ", " · ", " :: ", " - ")
+
+# Краткие инструкции «что делать» для каждого кода проверки.
+# where — где именно применять правку, чтобы агент не гадал.
+ACTION_HINTS: Dict[str, Dict[str, str]] = {
+    "site.reachable": {
+        "title": "Вернуть доступность главной страницы",
+        "how": "Главная отвечает ошибкой: AI-краулер и аудитор видят пустую страницу. Проверьте карантин, DNS и редиректы.",
+        "where": "uCoz control panel · modules_read (quarantine_status)",
+    },
+    "robots.present": {
+        "title": "Отдать robots.txt",
+        "how": "Сейчас файла нет или он пустой. Черновик robots.txt в этом плане можно взять за основу.",
+        "where": "robots.txt в корне сайта (files_write)",
+    },
+    "robots.allows_root": {
+        "title": "Открыть корень сайта в robots.txt",
+        "how": "Директива «Disallow: /» закрывает сайт целиком. Если сайт публичный — уберите её, закрыв только служебные пути вроде /admin.",
+        "where": "robots.txt в корне сайта",
+    },
+    "robots.ai_bots": {
+        "title": "Убрать запрет для AI-ботов",
+        "how": "GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot и Google-Extended заблокированы. Снимите «Disallow: /» в их группах: черновик robots.txt уже это делает.",
+        "where": "robots.txt в корне сайта",
+    },
+    "sitemap.present": {
+        "title": "Включить sitemap.xml",
+        "how": "Карта сайта недоступна или не парсится как XML. Включите её штатными средствами uCoz, а не собирайте URL вручную.",
+        "where": "uCoz control panel · модуль карты сайта",
+    },
+    "sitemap.urls": {
+        "title": "Наполнить sitemap.xml страницами",
+        "how": "В карте нет ни одного <loc>. Пересоберите sitemap после добавления страниц.",
+        "where": "uCoz control panel · модуль карты сайта",
+    },
+    "robots.sitemap_ref": {
+        "title": "Сослаться на sitemap из robots.txt",
+        "how": "Добавьте строку «Sitemap: https://сайт/sitemap.xml» в конец robots.txt.",
+        "where": "robots.txt в корне сайта",
+    },
+    "homepage.indexable": {
+        "title": "Снять noindex с главной",
+        "how": "meta robots noindex/none закрывает главную от индексации. Уберите тег из шаблона главной страницы.",
+        "where": "uCoz: шаблон главной (templates_write)",
+    },
+    "llms.present": {
+        "title": "Загрузить llms.txt",
+        "how": "Черновик llms.txt из этого плана собран только из подтверждённого текста страниц. Провалидируйте его и загрузите в корень.",
+        "where": "uCoz: файлы сайта (files_write, path=llms.txt)",
+    },
+    "llms.utf8": {
+        "title": "Сохранить llms.txt в UTF-8",
+        "how": "Файл отдан в другой кодировке — агент увидит «кракозябры». Пересохраните в UTF-8 без BOM.",
+        "where": "uCoz: файлы сайта (files_write, path=llms.txt)",
+    },
+    "llms.empty": {
+        "title": "Заполнить llms.txt",
+        "how": "Файл пустой — по спецификации llmstxt.org нужны H1, описание и ссылки.",
+        "where": "uCoz: файлы сайта (files_write, path=llms.txt)",
+    },
+    "llms.not_html": {
+        "title": "Заменить HTML-заглушку на Markdown",
+        "how": "По адресу /llms.txt отдаётся HTML-страница. Нужен именно Markdown-файл.",
+        "where": "uCoz: файлы сайта (files_write, path=llms.txt)",
+    },
+    "llms.h1": {
+        "title": "Добавить H1 в llms.txt",
+        "how": "Первая строка файла — «# Название сайта».",
+        "where": "uCoz: файлы сайта (files_write, path=llms.txt)",
+    },
+    "llms.summary": {
+        "title": "Добавить описание в llms.txt",
+        "how": "Сразу после H1 нужна строка «> чем занимается сайт».",
+        "where": "uCoz: файлы сайта (files_write, path=llms.txt)",
+    },
+    "llms.sections": {
+        "title": "Сгруппировать ссылки в llms.txt",
+        "how": "Разделите ссылки секциями «## Основное», «## Дополнительно» и т.п.",
+        "where": "uCoz: файлы сайта (files_write, path=llms.txt)",
+    },
+    "llms.links": {
+        "title": "Добавить ссылки в llms.txt",
+        "how": "Агенту нужны ссылки формата «- [Название](https://сайт/страница)».",
+        "where": "uCoz: файлы сайта (files_write, path=llms.txt)",
+    },
+    "llms.links_valid": {
+        "title": "Убрать битые ссылки из llms.txt",
+        "how": "Часть ссылок отвечает ошибкой — агент потратит шаги впустую.",
+        "where": "uCoz: файлы сайта (files_write, path=llms.txt)",
+    },
+    "llms.links_coverage": {
+        "title": "Расширить карту сайта для агентов",
+        "how": "В llms.txt меньше трёх ссылок: добавьте ключевые страницы (главная, о компании, услуги, контакты).",
+        "where": "uCoz: файлы сайта (files_write, path=llms.txt)",
+    },
+    "jsonld.present": {
+        "title": "Добавить JSON-LD",
+        "how": "Черновик JSON-LD из этого плана содержит только подтверждённые поля. Вставьте его между маркерами ucoz-ai-readiness.",
+        "where": "uCoz: шаблон <head> (templates_write, patch_template)",
+    },
+    "jsonld.valid_json": {
+        "title": "Починить невалидный JSON-LD",
+        "how": "Один из блоков не парсится как JSON — обычно из-за макросов uCoz внутри разметки.",
+        "where": "uCoz: шаблон <head> (templates_write, patch_template)",
+    },
+    "jsonld.supported_types": {
+        "title": "Использовать поддерживаемые типы Schema.org",
+        "how": "Оставьте 7–8 ходовых типов: Organization, LocalBusiness, WebSite, WebPage, FAQPage, Article, Product, BreadcrumbList.",
+        "where": "uCoz: шаблон <head> (templates_write, patch_template)",
+    },
+    "jsonld.required_fields": {
+        "title": "Заполнить обязательные поля JSON-LD",
+        "how": "У сущности не хватает обязательных свойств (name, url, mainEntity и т.п.). Дополните разметку данными со страницы.",
+        "where": "uCoz: шаблон <head> (templates_write, patch_template)",
+    },
+    "jsonld.recommended_fields": {
+        "title": "Дополнить JSON-LD рекомендуемыми полями",
+        "how": "Добавьте то, что реально есть на сайте: логотип, sameAs, контакты. Чего нет — не выдумывать.",
+        "where": "uCoz: шаблон <head> (templates_write, patch_template)",
+    },
+    "jsonld.duplicates": {
+        "title": "Убрать дубли JSON-LD",
+        "how": "Одна и та же сущность размечена дважды — оставьте один блок.",
+        "where": "uCoz: шаблон <head> (templates_write, patch_template)",
+    },
+    "jsonld.identity": {
+        "title": "Добавить Organization или WebSite на главную",
+        "how": "Без сущности организации/сайта AI не понимает, что за сайт перед ним.",
+        "where": "uCoz: шаблон <head> (templates_write, patch_template)",
+    },
+    "jsonld.coverage": {
+        "title": "Расширить покрытие типов",
+        "how": "Один ключевой тип — мало. Добавьте WebSite, FAQPage (если есть вопросы-ответы) или BreadcrumbList.",
+        "where": "uCoz: шаблон <head> (templates_write, patch_template)",
+    },
+    "meta.title": {
+        "title": "Поправить <title>",
+        "how": "Нужен уникальный заголовок 10–70 символов на каждую страницу.",
+        "where": "uCoz: метаданные страницы (content_write / templates_write)",
+    },
+    "meta.description": {
+        "title": "Добавить meta description",
+        "how": "Краткое описание 50–170 символов: именно его часто берут AI-системы.",
+        "where": "uCoz: метаданные страницы (content_write / templates_write)",
+    },
+    "meta.og_title": {
+        "title": "Добавить og:title",
+        "how": "Open Graph-заголовок помогает соцсетям и AI-парсерам.",
+        "where": "uCoz: шаблон <head> (templates_write)",
+    },
+    "meta.og_description": {
+        "title": "Добавить og:description",
+        "how": "Короткое описание для карточек ссылок.",
+        "where": "uCoz: шаблон <head> (templates_write)",
+    },
+    "meta.og_image": {
+        "title": "Добавить og:image",
+        "how": "Только реальное изображение сайта с абсолютным URL — не придумывать картинку.",
+        "where": "uCoz: шаблон <head> (templates_write)",
+    },
+    "meta.twitter_card": {
+        "title": "Добавить twitter:card",
+        "how": "Необязательно, но дёшево: одна строка в шаблоне.",
+        "where": "uCoz: шаблон <head> (templates_write)",
+    },
+    "meta.canonical": {
+        "title": "Указать canonical",
+        "how": "Абсолютный URL страницы защищает от дублей для краулеров.",
+        "where": "uCoz: шаблон <head> (templates_write)",
+    },
+    "meta.lang": {
+        "title": "Указать язык страницы",
+        "how": "Атрибут lang у <html> — например, lang=\"ru\".",
+        "where": "uCoz: шаблон (templates_write)",
+    },
+    "headings.h1": {
+        "title": "Оставить ровно один <h1>",
+        "how": "Главный заголовок страницы должен быть один и совпадать со смыслом страницы.",
+        "where": "uCoz: контент страницы (content_write)",
+    },
+    "headings.hierarchy": {
+        "title": "Выстроить иерархию заголовков",
+        "how": "Заголовки должны идти h1 → h2 → h3 без пропусков уровней.",
+        "where": "uCoz: контент страницы (content_write)",
+    },
+    "images.alt": {
+        "title": "Заполнить alt у изображений",
+        "how": "Alt описывает картинку словами — это единственный способ понять её без рендеринга.",
+        "where": "uCoz: контент страницы (content_write)",
+    },
+    "content.visible_text": {
+        "title": "Отдать ключевой текст без JavaScript",
+        "how": "AI-краулер не выполняет JS: если текст приходит скриптом, его для агента нет. Выведите текст серверным шаблоном.",
+        "where": "uCoz: шаблон страницы (templates_write)",
+    },
+}
+
+CATEGORY_ORDER = {"discovery": 0, "structured_data": 1, "metadata": 2, "agent_content": 3}
+CATEGORY_TITLES = {
+    "discovery": "Обнаружение и индексация",
+    "structured_data": "Структурированные данные",
+    "metadata": "Метаданные и семантика",
+    "agent_content": "Контент для AI-агентов",
+}
+
+PLAN_MCP_STEPS = (
+    "Проверить карантин: modules_read(action=\"quarantine_status\"). Сайт на карантине — предупредить владельца, карантин не снимать без согласия.",
+    "Снять аудит before и прочитать шаблон <head>: templates_read — сохранить исходник как бэкап до любых правок.",
+    "Провалидировать черновик llms.txt: validate-llms, затем загрузить: files_write(action=\"content_put\", path=\"llms.txt\").",
+    "Вставить JSON-LD между маркерами <!-- ucoz-ai-readiness:start/end -->: templates_write(action=\"patch_template\"), затем validate-jsonld на живом URL.",
+    "Повторить аудит after тем же --max-pages и собрать diff: audit → diff.",
+    "Отчитаться ссылками на артефакты и явно назвать ограничения: техническая готовность не гарантирует попадание в ответы AI.",
+)
+
+
+def _first_sentence(text: str, limit: int = 200) -> str:
+    clean = normalize_space(text)
+    if not clean:
+        return ""
+    match = re.search(r"(.+?[.!?])(\s|$)", clean)
+    sentence = (match.group(1) if match else clean).strip()
+    if len(sentence) > limit:
+        sentence = sentence[: limit - 1].rstrip(" ,;:-") + "…"
+    return sentence
+
+
+def _short_label(value: str, limit: int = 60) -> str:
+    clean = normalize_space(value)
+    if len(clean) <= limit:
+        return clean
+    cut = clean[: limit - 1].rsplit(" ", 1)[0]
+    return (cut or clean[: limit - 1]) + "…"
+
+
+def _normalized_host(link: str) -> str:
+    host = urlparse(link).netloc.lower()
+    return host[4:] if host.startswith("www.") else host
+
+
+def _social_links(links: Iterable[str], start_url: str) -> List[str]:
+    found: List[str] = []
+    for link in links:
+        resolved = urljoin(start_url, link)
+        if not resolved.startswith(("http://", "https://")):
+            continue
+        if _normalized_host(resolved) in SOCIAL_HOSTS:
+            clean = strip_fragment(resolved)
+            if clean not in found:
+                found.append(clean)
+    return found[:6]
+
+
+def collect_site_facts(pages: Sequence[PageData], start_url: str) -> Dict[str, Any]:
+    """Собирает только те факты о сайте, которые подтверждены его же страницами."""
+    facts: Dict[str, Any] = {
+        "site_name": "",
+        "site_name_source": "",
+        "description": "",
+        "description_source": "",
+        "language": "",
+        "pages": [],
+        "same_as": [],
+        "summary_fallback": "",
+    }
+    html_pages = [page for page in pages if page.parser is not None]
+    if not html_pages:
+        return facts
+    home = html_pages[0]
+    facts["language"] = normalize_space(home.parser.lang)
+
+    for block in extract_jsonld(home.text):
+        if block.get("data") is None:
+            continue
+        for node in iter_jsonld_nodes(block["data"]):
+            if not isinstance(node, dict):
+                continue
+            kinds = {canonical_type(t) for t in node_types(node)}
+            if not kinds & {"Organization", "LocalBusiness", "WebSite"}:
+                continue
+            if not facts["site_name"] and non_empty(node.get("name")):
+                facts["site_name"] = normalize_space(node["name"])
+                facts["site_name_source"] = "JSON-LD на главной"
+            if not facts["description"] and non_empty(node.get("description")):
+                facts["description"] = normalize_space(node["description"])
+                facts["description_source"] = "JSON-LD на главной"
+            if not facts["same_as"] and non_empty(node.get("sameAs")):
+                same_as = node["sameAs"]
+                values = same_as if isinstance(same_as, list) else [same_as]
+                facts["same_as"] = [str(v) for v in values if non_empty(v)][:6]
+
+    if not facts["site_name"]:
+        h1 = next((text for level, text in home.parser.headings if level == 1 and text), "")
+        if h1:
+            facts["site_name"] = normalize_space(h1)
+            facts["site_name_source"] = "<h1> главной страницы"
+    if not facts["site_name"]:
+        title = normalize_space(home.parser.title)
+        for separator in TITLE_SEPARATORS:
+            if separator in title:
+                title = title.split(separator)[0]
+                break
+        if title:
+            facts["site_name"] = title
+            facts["site_name_source"] = "<title> главной страницы"
+
+    if not facts["description"]:
+        description = normalize_space(home.parser.meta.get("description", "")) or normalize_space(
+            home.parser.meta.get("og:description", "")
+        )
+        if description:
+            facts["description"] = description
+            facts["description_source"] = "meta description главной"
+    if not facts["description"]:
+        paragraphs = home.parser.paragraphs
+        facts["summary_fallback"] = _first_sentence(paragraphs[0]) if paragraphs else _first_sentence(home.parser.visible_text)
+
+    if not facts["same_as"]:
+        facts["same_as"] = _social_links((link for page in html_pages for link in page.parser.links), start_url)
+
+    for page in html_pages:
+        parser = page.parser
+        h1 = next((text for level, text in parser.headings if level == 1 and text), "")
+        facts["pages"].append({
+            "url": page.url,
+            "title": normalize_space(parser.title),
+            "h1": normalize_space(h1),
+            "description": normalize_space(parser.meta.get("description", ""))
+            or normalize_space(parser.meta.get("og:description", "")),
+        })
+    return facts
+
+
+def _page_label(page: Dict[str, Any]) -> str:
+    label = _short_label(page.get("h1") or page.get("title") or "", 60)
+    return label or (urlparse(page["url"]).path or "/")
+
+
+def draft_llms_txt(facts: Dict[str, Any], start_url: str) -> str:
+    """Черновик llms.txt из подтверждённых данных. Ничего не придумывает."""
+    name = facts.get("site_name") or urlparse(start_url).netloc or start_url
+    summary = facts.get("description") or facts.get("summary_fallback") or ""
+    lines: List[str] = [f"# {_short_label(name, 90)}", ""]
+    lines.append(f"> {_short_label(summary, 220)}" if summary else f"> {_short_label(name, 90)}")
+    lines.append("")
+    pages = facts.get("pages") or []
+    if pages:
+        lines.append("## Основное")
+        lines.append("")
+        seen: set = set()
+        for page in pages:
+            url = page["url"]
+            if url in seen:
+                continue
+            seen.add(url)
+            description = _short_label(page.get("description", ""), 100)
+            suffix = f": {description}" if description else ""
+            lines.append(f"- [{_page_label(page)}]({url}){suffix}")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def draft_jsonld(facts: Dict[str, Any], start_url: str) -> Dict[str, Any]:
+    """Черновик JSON-LD только из подтверждённых полей (Organization + WebSite)."""
+    base = start_url
+    name = facts.get("site_name") or urlparse(start_url).netloc or start_url
+    org: Dict[str, Any] = {
+        "@type": "Organization",
+        "@id": urljoin(base, "/#organization"),
+        "name": name,
+        "url": base,
+    }
+    description = facts.get("description") or facts.get("summary_fallback")
+    if description:
+        org["description"] = _short_label(description, 220)
+    if facts.get("same_as"):
+        org["sameAs"] = list(facts["same_as"])
+    site: Dict[str, Any] = {
+        "@type": "WebSite",
+        "@id": urljoin(base, "/#website"),
+        "name": name,
+        "url": base,
+        "publisher": {"@id": org["@id"]},
+    }
+    if facts.get("language"):
+        site["inLanguage"] = facts["language"]
+    return {"@context": "https://schema.org", "@graph": [org, site]}
+
+
+def draft_jsonld_html(payload: Dict[str, Any]) -> str:
+    body = json.dumps(payload, ensure_ascii=False, indent=2)
+    return (
+        "<!-- ucoz-ai-readiness:start -->\n"
+        "<script type=\"application/ld+json\">\n"
+        f"{body}\n"
+        "</script>\n"
+        "<!-- ucoz-ai-readiness:end -->\n"
+    )
+
+
+def _robots_blocks(text: str) -> List[Tuple[str, Any]]:
+    items: List[Tuple[str, Any]] = []
+    current: Optional[Dict[str, Any]] = None
+    for raw in (text or "").splitlines():
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#") or ":" not in stripped:
+            continue
+        key, value = stripped.split(":", 1)
+        key, value = key.strip().lower(), value.strip()
+        if key == "user-agent":
+            if current is None or current["rules"]:
+                current = {"agents": [], "rules": []}
+                items.append(("group", current))
+            current["agents"].append(value)
+        elif key in ("allow", "disallow", "crawl-delay"):
+            if current is None:
+                current = {"agents": ["*"], "rules": []}
+                items.append(("group", current))
+            current["rules"].append((key, value))
+        else:
+            items.append(("extra", stripped))
+    return items
+
+
+def _render_robots(items: Sequence[Tuple[str, Any]]) -> str:
+    chunks: List[str] = []
+    for kind, value in items:
+        if kind == "extra":
+            chunks.append(str(value))
+            continue
+        lines = [f"User-agent: {agent}" for agent in value["agents"]]
+        for directive, rule in value["rules"]:
+            label = {"allow": "Allow", "disallow": "Disallow", "crawl-delay": "Crawl-delay"}.get(directive, directive)
+            lines.append(f"{label}: {rule}")
+        chunks.append("\n".join(lines))
+    return "\n\n".join(chunks) + "\n"
+
+
+def draft_robots_txt(current: str, start_url: str, sitemap_url: str = "") -> Dict[str, Any]:
+    """Черновик robots.txt: снимает запрет корня для AI-ботов, сохраняя остальные правила."""
+    items = _robots_blocks(current)
+    ai_bots = {bot.lower() for bot in ALL_AI_BOTS}
+    notes: List[str] = []
+    changed = False
+
+    for kind, block in items:
+        if kind != "group":
+            continue
+        agents = block["agents"]
+        is_wild = any(agent.strip() == "*" for agent in agents)
+        has_ai = any(agent.lower() in ai_bots for agent in agents)
+        if not (is_wild or has_ai):
+            continue
+        kept: List[Tuple[str, str]] = []
+        for directive, rule in block["rules"]:
+            if directive == "disallow" and rule == "/":
+                notes.append("Снят запрет «Disallow: /» для группы «" + ", ".join(agents) + "».")
+                changed = True
+                continue
+            kept.append((directive, rule))
+        if has_ai and not any(d == "allow" and r == "/" for d, r in kept):
+            kept.insert(0, ("allow", "/"))
+            changed = True
+        block["rules"] = kept
+
+    if not any(kind == "extra" and str(value).lower().startswith("sitemap:") for kind, value in items):
+        target = sitemap_url or urljoin(start_url, "/sitemap.xml")
+        if target:
+            items.append(("extra", f"Sitemap: {target}"))
+            notes.append("Добавлена директива Sitemap.")
+            changed = True
+
+    return {
+        "needs_change": changed,
+        "text": _render_robots(items) if items else "",
+        "notes": notes,
+    }
+
+
+def _missing_facts(facts: Dict[str, Any]) -> List[Dict[str, str]]:
+    """Поля, которых нет в подтверждённых данных. Их нельзя выдумывать."""
+    missing: List[Dict[str, str]] = []
+    if not facts.get("description"):
+        missing.append({
+            "field": "Краткое описание сайта",
+            "why": "Нужно для строки «> …» в llms.txt и поля description в JSON-LD.",
+            "how": "Одно предложение о том, чем занимается сайт: возьмите из текста главной или спросите владельца.",
+        })
+    if not facts.get("same_as"):
+        missing.append({
+            "field": "Ссылки на соцсети (sameAs)",
+            "why": "Помогают AI-системам связать сайт с реальными профилями.",
+            "how": "Добавьте ссылки на подтверждённые профили компании на сайте — в черновик они попадут сами.",
+        })
+    for field, why, how in (
+        ("Адрес (address)", "Нужен для типа LocalBusiness; без него честнее Organization.", "Страница контактов с физическим адресом — тогда LocalBusiness станет корректным."),
+        ("Телефон (telephone)", "Контакт для карточек LocalBusiness/Organization.", "Только номер со страницы контактов — не из головы."),
+        ("Часы работы (openingHoursSpecification)", "Агент сможет ответить «открыто ли сейчас».", "Добавьте на сайт страницу контактов с часами работы."),
+        ("Диапазон цен (priceRange)", "Помогает в ответах о стоимости.", "Укажите цены или диапазон на сайте, если это уместно."),
+    ):
+        missing.append({"field": field, "why": why, "how": how})
+    return missing
+
+
+def _plan_actions(report: Dict[str, Any]) -> List[Dict[str, Any]]:
+    grouped: Dict[str, Dict[str, Any]] = {}
+    for issue in report.get("issues", []):
+        if issue["status"] == "pass":
+            continue
+        cid = issue["id"]
+        entry = grouped.get(cid)
+        if entry is None:
+            entry = {
+                "id": cid,
+                "category": issue["category"],
+                "category_label": CATEGORY_TITLES.get(issue["category"], issue["category"]),
+                "priority": 1 if issue["status"] == "critical" else 2,
+                "message": issue["message"],
+                "pages": [],
+                "details": [],
+            }
+            grouped[cid] = entry
+        if issue["status"] == "critical":
+            entry["priority"] = 1
+        page = issue.get("page")
+        if page and page not in entry["pages"]:
+            entry["pages"].append(page)
+        for message in (issue.get("details") or {}).get("messages") or []:
+            if message not in entry["details"]:
+                entry["details"].append(message)
+
+    actions: List[Dict[str, Any]] = []
+    for cid, entry in grouped.items():
+        hint = ACTION_HINTS.get(cid)
+        actions.append({
+            **entry,
+            "title": hint["title"] if hint else cid,
+            "how": hint["how"] if hint else entry["message"],
+            "where": hint["where"] if hint else "",
+            "details": entry["details"][:5],
+            "pages": entry["pages"][:8],
+        })
+    actions.sort(key=lambda a: (a["priority"], CATEGORY_ORDER.get(a["category"], 9), a["id"]))
+    return actions
+
+
+def build_plan(
+    target: str,
+    max_pages: int = DEFAULT_MAX_PAGES,
+    timeout: float = DEFAULT_TIMEOUT,
+) -> Dict[str, Any]:
+    """Аудит + черновики llms.txt/JSON-LD/robots.txt из подтверждённых данных сайта."""
+    fetcher, start_url = make_fetcher(target, timeout)
+    report = audit_site(target, max_pages=max_pages, timeout=timeout, fetcher=fetcher, start_url=start_url)
+    live_start = report.get("site_url") or start_url
+    pages = crawl(fetcher, live_start, max_pages)
+    facts = collect_site_facts(pages, live_start)
+
+    llms_txt = draft_llms_txt(facts, live_start) if facts.get("pages") else ""
+    llms_check = (
+        check_llms_text(llms_txt, base_url=live_start, fetcher=fetcher, verify_links=True)
+        if llms_txt else {"ok": False, "checks": [], "stats": {}, "links": []}
+    )
+
+    jsonld = draft_jsonld(facts, live_start)
+    jsonld_html = draft_jsonld_html(jsonld)
+
+    robots_result = fetcher.get(urljoin(live_start, "/robots.txt"))
+    robots_current = robots_result.text() if robots_result.ok() else ""
+    sitemap_url = ((report.get("entities") or {}).get("sitemap") or {}).get("url", "")
+    robots = draft_robots_txt(robots_current, live_start, sitemap_url)
+
+    return {
+        "tool": TOOL_NAME,
+        "version": TOOL_VERSION,
+        "generated_at": now_utc_iso(),
+        "url": target,
+        "site_url": live_start,
+        "score": int(report.get("score", 0)),
+        "categories": report.get("categories", {}),
+        "summary": report.get("summary", {}),
+        "facts": facts,
+        "drafts": {
+            "llms_txt": llms_txt,
+            "jsonld": jsonld,
+            "jsonld_html": jsonld_html,
+            "robots": robots,
+        },
+        "llms_check": {
+            "ok": bool(llms_check.get("ok")),
+            "stats": llms_check.get("stats") or {},
+            "checks": llms_check.get("checks") or [],
+        },
+        "missing_facts": _missing_facts(facts),
+        "actions": _plan_actions(report),
+        "mcp_steps": list(PLAN_MCP_STEPS),
+        "report": report,
+        "disclaimer": DISCLAIMER,
+    }
+
+
+def render_plan_md(plan: Dict[str, Any]) -> str:
+    facts = plan.get("facts", {})
+    drafts = plan.get("drafts", {})
+    lines: List[str] = [f"# План для {plan.get('site_url', '')}", ""]
+    lines.append(f"**Оценка сейчас: {plan.get('score', 0)}/100** · критичных: "
+                 f"{plan.get('summary', {}).get('critical', 0)} · предупреждений: "
+                 f"{plan.get('summary', {}).get('warning', 0)}")
+    lines.append("")
+    actions = plan.get("actions") or []
+    lines.append(f"## Что сделать ({len(actions)})")
+    lines.append("")
+    if not actions:
+        lines.append("Блокирующих проблем нет — остаётся поддерживать состояние.")
+    for index, action in enumerate(actions, 1):
+        lines.append(f"{index}. **{action['title']}** ({action['category_label']}, "
+                     f"{'критично' if action['priority'] == 1 else 'желательно'})")
+        lines.append(f"   - {action['how']}")
+        if action.get("where"):
+            lines.append(f"   - Где: {action['where']}")
+        for page in action.get("pages") or []:
+            lines.append(f"   - Страница: `{page}`")
+        lines.append(f"   - Найдено: {action['message']}")
+    lines.append("")
+
+    lines.append("## Черновик llms.txt")
+    lines.append("")
+    lines.append("```markdown")
+    lines.append(drafts.get("llms_txt", "") or "— нет подтверждённых страниц —")
+    lines.append("```")
+    lines.append("")
+    check = plan.get("llms_check") or {}
+    lines.append("Валидация черновика (`validate-llms`): " + ("проходит." if check.get("ok") else "не проходит — см. шаги ниже."))
+    lines.append("")
+
+    lines.append("## Черновик JSON-LD")
+    lines.append("")
+    lines.append("```html")
+    lines.append(drafts.get("jsonld_html", "").rstrip())
+    lines.append("```")
+    lines.append("")
+
+    robots = drafts.get("robots") or {}
+    lines.append("## robots.txt")
+    lines.append("")
+    if robots.get("needs_change"):
+        lines.append("```text")
+        lines.append((robots.get("text") or "").rstrip())
+        lines.append("```")
+        for note in robots.get("notes") or []:
+            lines.append(f"- {note}")
+    else:
+        lines.append("Менять не нужно: AI-боты не заблокированы, sitemap указан.")
+    lines.append("")
+
+    missing = plan.get("missing_facts") or []
+    lines.append("## Чего не хватает (не выдумываем)")
+    lines.append("")
+    if missing:
+        lines.append("| Поле | Зачем | Как получить |")
+        lines.append("|---|---|---|")
+        for item in missing:
+            lines.append(f"| {item['field']} | {item['why']} | {item['how']} |")
+    else:
+        lines.append("Все нужные поля подтверждены страницами сайта.")
+    lines.append("")
+
+    lines.append("## Шаги в uCoz MCP")
+    lines.append("")
+    for step in plan.get("mcp_steps") or []:
+        lines.append(f"- {step}")
+    lines.append("")
+    lines.append(f"> {DISCLAIMER}")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def render_plan_html(plan: Dict[str, Any]) -> str:
+    score = int(plan.get("score", 0))
+    summary = plan.get("summary", {})
+    facts = plan.get("facts", {})
+    drafts = plan.get("drafts", {})
+    actions = plan.get("actions") or []
+
+    items_html: List[str] = []
+    for index, action in enumerate(actions, 1):
+        pages = ""
+        shown = action.get("pages") or []
+        if shown:
+            rows = "".join(f"<li><code>{esc(page)}</code></li>" for page in shown[:3])
+            if len(shown) > 3:
+                rows += f'<li class="tag">и ещё {len(shown) - 3}</li>'
+            pages = f'<ul class="notes">{rows}</ul>'
+        details = ""
+        if action.get("details"):
+            details = '<ul class="notes">' + "".join(f"<li>{esc(m)}</li>" for m in action["details"]) + "</ul>"
+        items_html.append(
+            '<li><h3>'
+            f'<span>{index}. {esc(action["title"])}</span>'
+            f'{_status_pill("critical" if action["priority"] == 1 else "warning")}'
+            f'<span class="tag">{esc(action["category_label"])}</span>'
+            "</h3>"
+            f'<p class="small">{esc(action["how"])}</p>'
+            + (f'<p class="small muted">Где: {esc(action["where"])}</p>' if action.get("where") else "")
+            + (f'<p class="small muted">Найдено: {esc(action["message"])}</p>')
+            + details + pages
+            + "</li>"
+        )
+    actions_block = (
+        f'<section class="panel"><h2>Что сделать · {len(actions)}</h2>'
+        + ('<ol class="actions">' + "".join(items_html) + "</ol>" if items_html
+           else '<p class="muted">Блокирующих проблем нет.</p>')
+        + "</section>"
+    )
+
+    check = plan.get("llms_check") or {}
+    llms_block = (
+        '<section class="panel"><h2>Черновик llms.txt</h2>'
+        f'<pre>{esc(drafts.get("llms_txt") or "— нет подтверждённых страниц —")}</pre>'
+        f'<p class="small muted" style="margin:12px 0 0">Валидация черновика: '
+        f'{"проходит validate-llms." if check.get("ok") else "требует правки (см. шаги ниже)."}</p></section>'
+    )
+
+    jsonld_block = (
+        '<section class="panel"><h2>Черновик JSON-LD</h2>'
+        f'<pre>{esc((drafts.get("jsonld_html") or "").rstrip())}</pre>'
+        '<p class="small muted" style="margin:12px 0 0">Только подтверждённые поля: '
+        'адрес, телефон, цены и рейтинги не выдумывались.</p></section>'
+    )
+
+    robots = drafts.get("robots") or {}
+    if robots.get("needs_change"):
+        notes = "".join(f"<li>{esc(n)}</li>" for n in robots.get("notes") or [])
+        robots_block = (
+            '<section class="panel"><h2>Черновик robots.txt</h2>'
+            f'<pre>{esc((robots.get("text") or "").rstrip())}</pre>'
+            + (f'<ul class="notes">{notes}</ul>' if notes else "")
+            + "</section>"
+        )
+    else:
+        robots_block = (
+            '<section class="panel"><h2>robots.txt</h2>'
+            '<p class="muted" style="margin:0">Менять не нужно: AI-боты не заблокированы, sitemap указан.</p></section>'
+        )
+
+    missing = plan.get("missing_facts") or []
+    missing_block = (
+        '<section class="panel"><h2>Чего не хватает (не выдумываем)</h2>'
+        + (('<table><tr><th>Поле</th><th>Зачем</th><th>Как получить</th></tr>'
+            + "".join(f'<tr><td>{esc(m["field"])}</td><td>{esc(m["why"])}</td><td>{esc(m["how"])}</td></tr>'
+                      for m in missing)
+            + "</table>") if missing else '<p class="muted">Все нужные поля подтверждены страницами сайта.</p>')
+        + "</section>"
+    )
+
+    steps_block = (
+        '<section class="panel"><h2>Шаги в uCoz MCP</h2><ol class="notes" style="font-size:13.5px">'
+        + "".join(f"<li>{esc(step)}</li>" for step in plan.get("mcp_steps") or [])
+        + "</ol></section>"
+    )
+
+    body = f"""
+<header class="top">
+  <div>
+    <div class="eyebrow">uCoz · AI Readiness</div>
+    <h1>План исправлений</h1>
+    <p class="sub">{esc(plan.get("site_url", ""))}</p>
+  </div>
+  <div class="stamp">{esc(str(plan.get("generated_at", ""))[:19].replace("T", " "))} UTC</div>
+</header>
+
+<section class="panel hero">
+  <div class="ring {score_class(score)}" style="--pct:{score}">
+    <div class="ring-in"><b>{score}</b><small>сейчас</small></div>
+  </div>
+  <div class="hero-facts">
+    <div class="fact crit"><b>{summary.get("critical", 0)}</b><span>критичных</span></div>
+    <div class="fact warnc"><b>{summary.get("warning", 0)}</b><span>предупреждений</span></div>
+    <div class="fact okc"><b>{len(plan.get("facts", {}).get("pages") or [])}</b><span>страниц изучено</span></div>
+    <div class="fact"><b>{len(actions)}</b><span>шагов в плане</span></div>
+  </div>
+</section>
+
+{_category_cards(plan.get("categories", {}))}
+{actions_block}
+{llms_block}
+{jsonld_block}
+{robots_block}
+{missing_block}
+{steps_block}
+
+<p class="footer">{esc(DISCLAIMER)} Черновики собраны только из текста страниц {esc(facts.get("site_name") or plan.get("site_url", ""))} — данные, которых нет на сайте, в них не попадают.</p>
+"""
+    return page_shell("AI Readiness Plan", body)
+
+
+def print_plan(plan: Dict[str, Any]) -> None:
+    print(f"План для: {plan.get('site_url')}")
+    print(f"Оценка сейчас: {plan['score']}/100 · критичных: {plan['summary'].get('critical', 0)} · "
+          f"предупреждений: {plan['summary'].get('warning', 0)}")
+    facts = plan.get("facts") or {}
+    if facts.get("site_name"):
+        print(f"Название: {facts['site_name']} (источник: {facts['site_name_source']})")
+    check = plan.get("llms_check") or {}
+    print(f"llms.txt: черновик {check.get('stats', {}).get('links', 0)} ссылок, "
+          f"{'валиден' if check.get('ok') else 'требует правки'}")
+    robots = (plan.get("drafts") or {}).get("robots") or {}
+    print(f"robots.txt: {'нужны правки' if robots.get('needs_change') else 'менять не нужно'}")
+    actions = plan.get("actions") or []
+    print(f"Шагов в плане: {len(actions)}")
+    for index, action in enumerate(actions[:6], 1):
+        mark = "!" if action["priority"] == 1 else "·"
+        print(f"  {mark} {index}. {action['title']} — {action['where']}")
+    if len(actions) > 6:
+        print(f"  … и ещё {len(actions) - 6} в отчёте.")
+
+
+# ---------------------------------------------------------------------------
 # Консольный вывод
 # ---------------------------------------------------------------------------
 
@@ -2303,6 +3169,34 @@ def cmd_validate_jsonld(args: argparse.Namespace) -> int:
     return 0 if report.get("ok") else 1
 
 
+def cmd_plan(args: argparse.Namespace) -> int:
+    plan = build_plan(args.url, max_pages=max(1, args.max_pages), timeout=args.timeout)
+    drafts = plan["drafts"]
+    if args.out:
+        write_json_file(args.out, plan)
+    if args.md:
+        write_text_file(args.md, render_plan_md(plan))
+    if args.html:
+        write_text_file(args.html, render_plan_html(plan))
+    if args.llms and drafts["llms_txt"]:
+        write_text_file(args.llms, drafts["llms_txt"])
+    if args.jsonld and drafts["jsonld"] is not None:
+        write_json_file(args.jsonld, drafts["jsonld"])
+    if not args.quiet:
+        print_plan(plan)
+        if args.out:
+            print(f"JSON: {args.out}")
+        if args.md:
+            print(f"Markdown: {args.md}")
+        if args.html:
+            print(f"HTML: {args.html}")
+        if args.llms:
+            print(f"Черновик llms.txt: {args.llms}" if drafts["llms_txt"] else "Черновик llms.txt не построен.")
+        if args.jsonld:
+            print(f"Черновик JSON-LD: {args.jsonld}" if drafts["jsonld"] is not None else "Черновик JSON-LD не построен: нет названия сайта.")
+    return 0
+
+
 def cmd_diff(args: argparse.Namespace) -> int:
     try:
         before = json.loads(Path(args.before).read_text(encoding="utf-8"))
@@ -2360,6 +3254,18 @@ def build_parser() -> argparse.ArgumentParser:
     jsonld.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
     jsonld.add_argument("--json", action="store_true", help="Печать отчёта в JSON")
     jsonld.set_defaults(func=cmd_validate_jsonld)
+
+    plan = sub.add_parser("plan", help="План исправлений и черновики llms.txt/JSON-LD по ссылке (сайт не меняется)")
+    plan.add_argument("url", help="URL сайта (http/https) или локальная папка с фикстурой")
+    plan.add_argument("--max-pages", type=int, default=DEFAULT_MAX_PAGES, help="Сколько страниц обходить (по умолчанию 12)")
+    plan.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT, help="Таймаут запроса, секунды")
+    plan.add_argument("--out", help="Куда сохранить план в JSON")
+    plan.add_argument("--md", help="Куда сохранить план в Markdown")
+    plan.add_argument("--html", help="Куда сохранить план в HTML")
+    plan.add_argument("--llms", help="Куда сохранить черновик llms.txt (локальный файл)")
+    plan.add_argument("--jsonld", help="Куда сохранить черновик JSON-LD (локальный .json)")
+    plan.add_argument("--quiet", action="store_true", help="Не печатать сводку в консоль")
+    plan.set_defaults(func=cmd_plan)
 
     diff = sub.add_parser("diff", help="Сравнение двух JSON-отчётов «Было → Стало»")
     diff.add_argument("before", help="JSON-отчёт «до»")

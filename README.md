@@ -12,7 +12,15 @@
 
 ## Как это работает
 
-Цикл работы:
+Основной сценарий: пользователь даёт ссылку и просит «исправь всё».
+
+```
+URL → plan (аудит + черновики llms.txt / JSON-LD / robots.txt только из подтверждённых фактов + список того, чего не хватает) → правки через uCoz MCP с бэкапом и проверкой карантина → Audit (after) → отчёт Before → After с diff
+```
+
+`plan` ничего не записывает на сайт и не выдумывает данные. Если на страницах нет адреса, телефона, часов работы, цен или `og:image`, эти поля не попадают в черновики и остаются в списке «чего не хватает», который получает владелец сайта.
+
+Полный цикл с ручным контролем каждого шага:
 
 ```
 URL → Audit (before) → /llms.txt + 2–3 валидных Schema.org (JSON-LD) + правка метаданных/структуры через uCoz MCP → Audit (after) → отчёт Before → After с diff
@@ -30,21 +38,26 @@ URL → Audit (before) → /llms.txt + 2–3 валидных Schema.org (JSON-L
 # 1. Оффлайн-тесты (без сети, на фикстурах)
 python -m unittest discover -s tests
 
-# 2. Аудит сайта или локальной папки с фикстурой
+# 2. Сценарий «одна ссылка»: аудит + черновики llms.txt, JSON-LD и robots.txt (сайт не меняется)
+python scripts/ai_readiness_audit.py plan https://example.com --max-pages 12 \
+  --out reports/plan.json --md reports/plan.md --html reports/plan.html \
+  --llms reports/llms.txt --jsonld reports/jsonld.json
+
+# 3. Аудит сайта или локальной папки с фикстурой
 python scripts/ai_readiness_audit.py audit https://example.com --max-pages 12 \
   --out reports/before.json --md reports/before.md --html reports/before.html
 
-# 3. Валидация llms.txt до загрузки (файл или URL)
+# 4. Валидация llms.txt до загрузки (файл или URL)
 python scripts/ai_readiness_audit.py validate-llms path/to/llms.txt
 
-# 4. Валидация JSON-LD (файл .json, HTML-файл или живой URL)
+# 5. Валидация JSON-LD (файл .json, HTML-файл или живой URL)
 python scripts/ai_readiness_audit.py validate-jsonld https://example.com/
 
-# 5. Повторный аудит после правок
+# 6. Повторный аудит после правок
 python scripts/ai_readiness_audit.py audit https://example.com --max-pages 12 \
   --out reports/after.json --md reports/after.md --html reports/after.html
 
-# 6. Сравнение «Было → Стало» и самодостаточная HTML-презентация
+# 7. Сравнение «Было → Стало» и самодостаточная HTML-презентация
 python scripts/ai_readiness_audit.py diff reports/before.json reports/after.json \
   --md reports/diff.md --html reports/report.html
 ```
@@ -80,7 +93,7 @@ AI Readiness Score (0–100) складывается из 4 категорий:
 
 `skills/ucoz-ai-readiness-skill/` — навык для агентов, работающих с uCoz через MCP:
 
-- `SKILL.md` — назначение, границы, подключение к `https://www.ucoz.com/mcp`, таблица MCP-инструментов (`list_sites`, `select_site`, `templates_read/write`, `files_read/write`, `modules_read/write`) и соответствие операций инструментам (`content_get`/`content_put` → `files_read`/`files_write`, `patch_template`/`update_template` → `templates_write`, `quarantine_status`/`quarantine_unlock` → `modules_read`/`modules_write`), рабочий процесс и критерии приёмки;
+- `SKILL.md` — frontmatter в конвенции каталога навыков uCoz (`description` на английском «Use for…», `tasks`, `not_for`, `mcp_tools`), назначение, границы, подключение к `https://www.ucoz.com/mcp`, сценарий «одна ссылка» (`plan` → правки → `audit after` → `diff`), таблица реальных MCP-инструментов (`list_sites`, `select_site`, `site_info`, `templates_read/write`, `content_read/write`, `files_read/write`, `modules_read/write`, `skills_tool`) и соответствие операций инструментам (`content_read`/`content_write` — материалы модулей, `page_list`/`page_update` — через `templates_read`/`templates_write`, `patch_template`/`update_template` → `templates_write`, `quarantine_status`/`quarantine_unlock` → `modules_read`/`modules_write`), рабочий процесс и критерии приёмки;
 - `references/PLAYBOOK.md` — пошаговый алгоритм с правилами безопасности: бэкап шаблонов до правки, идемпотентные маркеры `<!-- ucoz-ai-readiness:start --> ... <!-- ucoz-ai-readiness:end -->`, обязательная проверка карантина, запрет галлюцинаций, проверка живого URL после правок, откат;
 - `references/SCHEMAS.md` — рецепты валидного JSON-LD для uCoz: экранирование `</script>`, работа с макросами uCoz, примеры для каждого поддерживаемого типа;
 - `references/LLMS_TXT.md` — спецификация [llmstxt.org](https://llmstxt.org/), шаблон, пример, частые ошибки.
@@ -95,9 +108,9 @@ README.md
 demo/                                      # живой прогон: before/after (JSON, MD, HTML), diff и report.html, скриншоты
 docs/                                      # презентация для GitHub Pages: index.html, report.html, screenshots/
 scripts/
-  ai_readiness_audit.py                    # CLI: audit / validate-llms / validate-jsonld / diff
+  ai_readiness_audit.py                    # CLI: audit / plan / validate-llms / validate-jsonld / diff
 tests/
-  test_audit.py                            # оффлайн unittest-тесты (26 тестов)
+  test_audit.py                            # оффлайн unittest-тесты (29 тестов)
   fixtures/
     before/                                # «плохой» сайт: нет llms.txt/sitemap, AI-боты закрыты, без JSON-LD и метаданных
     after/                                 # «хороший» сайт: llms.txt, robots, sitemap, JSON-LD, метаданные, один h1, alt
@@ -114,6 +127,7 @@ skills/
 
 ```
 python scripts/ai_readiness_audit.py audit <url|папка> [--max-pages 12] [--out file.json] [--md file.md] [--html file.html] [--timeout 15]
+python scripts/ai_readiness_audit.py plan <url|папка> [--max-pages 12] [--out plan.json] [--md plan.md] [--html plan.html] [--llms llms.txt] [--jsonld jsonld.json]
 python scripts/ai_readiness_audit.py validate-llms <path|url> [--json]
 python scripts/ai_readiness_audit.py validate-jsonld <path|url> [--json]
 python scripts/ai_readiness_audit.py diff <before.json> <after.json> [--md diff.md] [--html report.html] [--quiet]
@@ -128,7 +142,7 @@ python -m unittest discover -s tests
 python -m unittest discover -s tests -v
 ```
 
-Тесты полностью оффлайн: используют локальные фикстуры в `tests/fixtures/` через встроенный `LocalDirFetcher`, сеть не требуется. Покрыты: парсинг HTML и метаданных, кириллица, JSON-LD (валидный, с ошибками, дубликаты, `@graph`), robots.txt (запреты AI-ботов, `Allow`/`Disallow`, longest-match), llms.txt (валидный, без H1/summary, HTML вместо Markdown, проверка битых внутренних ссылок), скоринг before/after, diff, экранирование недоверенного текста в HTML-отчёте.
+Тесты полностью оффлайн: используют локальные фикстуры в `tests/fixtures/` через встроенный `LocalDirFetcher`, сеть не требуется. Покрыты: парсинг HTML и метаданных, кириллица, JSON-LD (валидный, с ошибками, дубликаты, `@graph`), robots.txt (запреты AI-ботов, `Allow`/`Disallow`, longest-match), llms.txt (валидный, без H1/summary, HTML вместо Markdown, проверка битых внутренних ссылок), скоринг before/after, diff, экранирование недоверенного текста в HTML-отчёте, режим `plan` (валидные черновики llms.txt/JSON-LD без выдуманных фактов, черновик robots.txt снимает запрет AI-ботам и сохраняет `/admin`).
 
 ## Ограничения (честно)
 
@@ -139,4 +153,4 @@ python -m unittest discover -s tests -v
 - **robots.txt — не контроль доступа.** Это добровольная директива для краулеров; запрет или разрешение в нём не гарантирует поведение конкретного бота.
 - **Внешние ссылки из llms.txt не проверяются** (только внутренние, на том же хосте).
 - **Никаких выдуманных фактов.** Аудитор только читает и проверяет; данные для JSON-LD и `llms.txt` должны браться из подтверждённого контента сайта. Skill прямо запрещает придумывать адреса, телефоны, цены, рейтинги и отзывы.
-- **Имена MCP-инструментов** в `SKILL.md` приведены по брифу; перед вызовом агент обязан сверяться с реальной схемой подключённого MCP-сервера (например, операции `content_get`/`content_put` выполняются через `files_read`/`files_write`, а `quarantine_status`/`quarantine_unlock` — через `modules_read`/`modules_write`).
+- **Имена MCP-инструментов** в `SKILL.md` сверены с реальным сервером `https://www.ucoz.com/mcp`: материалы модулей — `content_read`/`content_write`, правка страниц (`page_update`) — через `templates_write`, файлы — `files_read`/`files_write`, карантин — `modules_read`/`modules_write`. Перед вызовом агент всё равно обязан сверяться с текущей схемой MCP-сервера. `skills_tool(action="register_usage")` для этого локального навыка возвращает `NOT_FOUND`, пока его нет в официальном каталоге uCoz, — это не ошибка.

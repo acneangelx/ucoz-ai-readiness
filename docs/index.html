@@ -147,8 +147,11 @@ cd ucoz-ai-readiness
 cp -r skills/ucoz-ai-readiness-skill ~/.claude/skills/</pre>
     </div>
     <div>
-      <h3>2. Запустите аудит (только стандартная библиотека Python 3.9+)</h3>
-      <pre>python scripts/ai_readiness_audit.py audit https://example.com --max-pages 12 \
+      <h3>2. Дали ссылку и «исправь всё»? Начните с плана (только стандартная библиотека Python 3.9+)</h3>
+      <pre>python scripts/ai_readiness_audit.py plan https://example.com --max-pages 12 \
+  --out reports/plan.json --md reports/plan.md --html reports/plan.html \
+  --llms reports/llms.txt --jsonld reports/jsonld.json
+python scripts/ai_readiness_audit.py audit https://example.com --max-pages 12 \
   --out reports/before.json --md reports/before.md --html reports/before.html
 python scripts/ai_readiness_audit.py validate-llms https://example.com/llms.txt
 python scripts/ai_readiness_audit.py validate-jsonld https://example.com/
@@ -156,7 +159,7 @@ python scripts/ai_readiness_audit.py diff reports/before.json reports/after.json
   --md reports/diff.md --html reports/report.html</pre>
     </div>
     <div>
-      <h3>3. Прогоните тесты (офлайн, 26 тестов)</h3>
+      <h3>3. Прогоните тесты (офлайн, 29 тестов)</h3>
       <pre>python -m unittest discover -s tests -v</pre>
     </div>
   </div>
