@@ -3,7 +3,7 @@ name: ucoz-ai-readiness-skill
 description: Use for making a uCoz site technically and semantically ready for AI search and agents — audit and safely fix llms.txt, robots.txt, sitemap, meta tags and Schema.org JSON-LD through uCoz MCP. Not for SEO rankings, keyword research or guarantees of being cited by ChatGPT/Perplexity.
 version: "1.0"
 tasks:
-  - "исправь всё, сделай хорошо" + ссылка на сайт
+  - '"исправь всё, сделай хорошо" + ссылка на сайт'
   - "подготовь сайт к AI-поиску / AI-агентам"
   - "добавь llms.txt"
   - "добавь Schema.org / JSON-LD"
