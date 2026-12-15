@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>uCoz AI Readiness</title>
-<meta name="description" content="uCoz AI / Agent Readiness (IDEA 12): аудит и подготовка uCoz-сайта к AI-поиску. Демо: 26 → 95 (+69).">
+<title>uCoz AI Readiness — IDEA 12</title>
+<meta name="description" content="uCoz AI / Agent Readiness (IDEA 12): навык для ИИ-агента и аудитор, которые готовят сайт к AI-поиску — llms.txt, Schema.org JSON-LD, robots.txt, метаданные. Демо: 26 → 95 (+69).">
 <style>
 *,*::before,*::after{box-sizing:border-box}
 :root{
@@ -28,8 +28,12 @@ header{display:flex;justify-content:space-between;gap:16px;align-items:flex-star
 .eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:700}
 h1{font-size:clamp(26px,5vw,40px);line-height:1.15;margin:6px 0 10px}
 h2{font-size:22px;margin:0 0 14px}
+h3{margin:0 0 6px;font-size:16px}
 .lead{color:var(--muted);max-width:720px;margin:0}
 .theme{border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:999px;padding:8px 14px;cursor:pointer;font:inherit;font-size:14px;white-space:nowrap}
+.nav{display:flex;flex-wrap:wrap;gap:8px;margin:26px 0 0}
+.nav a{text-decoration:none;color:var(--muted);font-size:13.5px;border:1px solid var(--line);background:var(--panel);padding:6px 12px;border-radius:999px;transition:border-color .15s,color .15s}
+.nav a:hover,.nav a:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
 section{margin-top:40px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:24px}
 .hero{display:flex;flex-wrap:wrap;gap:24px;align-items:center;justify-content:space-between}
@@ -53,6 +57,14 @@ tfoot td{font-weight:700;border-bottom:0}
 .btn{display:block;text-decoration:none;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow);transition:border-color .15s,transform .15s}
 .btn:hover,.btn:focus-visible{border-color:var(--accent);transform:translateY(-1px);outline:none}
 .btn b{display:block;color:var(--accent)}.btn small{color:var(--muted);word-break:break-all}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow)}
+.step .n{width:26px;height:26px;border-radius:50%;background:var(--accent-bg);color:var(--accent);font-weight:700;font-size:13px;display:inline-grid;place-items:center;margin-bottom:8px}
+.step p{margin:0;color:var(--muted);font-size:14.5px}
+.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.check{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow)}
+.check b{display:block;font-size:26px;line-height:1.1;color:var(--accent);letter-spacing:-.02em}
+.check p{margin:0;color:var(--muted);font-size:14px}
 .gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
 figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow)}
 figure a{display:block;cursor:zoom-in}
@@ -61,8 +73,7 @@ figure img{display:block;width:100%;height:auto;background:#000}
 figcaption{padding:12px 14px;font-size:14px;color:var(--muted)}
 figcaption b{color:var(--fg)}
 pre{background:#0b1220;color:#e6ebf5;border-radius:12px;padding:16px;overflow-x:auto;font:13.5px/1.55 ui-monospace,Consolas,monospace;margin:0}
-.steps{display:grid;gap:14px}
-.steps h3{margin:0 0 6px;font-size:16px}
+.steps{display:grid;gap:18px}
 ul.limits{margin:0;padding-left:20px}ul.limits li{margin:6px 0}
 .note{background:var(--warn-bg);border-radius:12px;padding:12px 16px;margin-top:16px;font-size:14px}
 footer{margin-top:48px;color:var(--muted);font-size:13px}
@@ -74,13 +85,23 @@ a{color:var(--accent)}
 
 <header>
   <div>
-    <div class="eyebrow">IDEA 12</div>
-    <h1>uCoz AI / Agent Readiness (IDEA 12)</h1>
-    <p class="lead">Аудитор и Agent Skill, которые готовят uCoz-сайт к чтению AI-краулерами и агентами: <code>llms.txt</code>, <code>robots.txt</code>, Schema.org (JSON-LD), метаданные и HTML-семантика.<br>
-    Правки вносятся через uCoz MCP с бэкапом и проверкой карантина, результат измеряется одним CLI без внешних зависимостей.</p>
+    <div class="eyebrow">IDEA 12 · uCoz · Solo</div>
+    <h1>uCoz AI / Agent Readiness</h1>
+    <p class="lead">Навык для ИИ-агента и аудитор, которые готовят сайт на uCoz к чтению AI-краулерами и агентами: <code>llms.txt</code>, Schema.org (JSON-LD), <code>robots.txt</code>, <code>sitemap.xml</code>, метаданные и HTML-семантика.<br>
+    Владелец даёт ссылку — агент проверяет сайт, показывает проблемы, вносит правки через uCoz MCP с бэкапом и проверкой карантина и измеряет результат «Было → Стало».</p>
   </div>
   <button class="theme" id="theme" type="button" aria-label="Переключить тему">Тема</button>
 </header>
+
+<nav class="nav" aria-label="Разделы">
+  <a href="#ba">Было → Стало</a>
+  <a href="#how">Как это работает</a>
+  <a href="#checks">Что проверяется</a>
+  <a href="#live">Проверить вживую</a>
+  <a href="#gal">Скриншоты</a>
+  <a href="#qs">Быстрый старт</a>
+  <a href="#lim">Ограничения</a>
+</nav>
 
 <section aria-labelledby="ba">
   <h2 id="ba">Было → Стало</h2>
@@ -112,7 +133,37 @@ a{color:var(--accent)}
       <span style="color:var(--muted);font-size:14px">Добавленные типы Schema.org:</span>
       <span class="chip">Organization</span><span class="chip">WebSite</span><span class="chip">FAQPage</span>
     </div>
-    <p style="color:var(--muted);font-size:14px;margin:16px 0 0">Демо-сайт: кофейня «Зерно» на uCoz, 4 страницы, аудит с <code>--max-pages 12</code>. Что изменилось: <code>/llms.txt</code> 404 → 200; <code>robots.txt</code> без запрета AI-ботов и с <code>Sitemap:</code>; JSON-LD, <code>meta description</code>, <code>og:title</code>, <code>og:description</code>, <code>twitter:card</code>, <code>canonical</code> на всех страницах; один <code>&lt;h1&gt;</code> на главной; <code>alt</code> у иконок.</p>
+    <p style="color:var(--muted);font-size:14px;margin:16px 0 0">Демо-сайт: кофейня «Зерно» на uCoz, 4 страницы, аудит с <code>--max-pages 12</code>. Что изменилось: <code>/llms.txt</code> 404 → 200; <code>robots.txt</code> без запрета AI-ботов и с <code>Sitemap:</code>; JSON-LD, <code>meta description</code>, <code>og:title</code>, <code>og:description</code>, <code>twitter:card</code>, <code>canonical</code> на всех страницах; один <code>&lt;h1&gt;</code> на главной; <code>alt</code> у иконок. Поддерживаются 8 типов: <code>Organization</code>, <code>LocalBusiness</code>, <code>WebSite</code>, <code>WebPage</code>, <code>FAQPage</code>, <code>Article</code>, <code>Product</code>, <code>BreadcrumbList</code>.</p>
+  </div>
+</section>
+
+<section aria-labelledby="how">
+  <h2 id="how">Как это работает</h2>
+  <p class="lead" style="margin:0 0 16px">Подходит любому владельцу сайта на uCoz — локальному бизнесу, магазину, контентному проекту или SaaS. Опытный пользователь может запускать шаги и по отдельности: <code>audit</code>, <code>plan</code>, <code>validate-llms</code>, <code>validate-jsonld</code>, <code>diff</code>.</p>
+  <div class="flow">
+    <div class="step"><span class="n">1</span><h3>Подключить MCP uCoz</h3><p>Агент получает доступ к сайту через официальный сервер <code>https://www.ucoz.com/mcp</code>. Пароль владелец не передаёт: доступ выдаётся в самом uCoz.</p></div>
+    <div class="step"><span class="n">2</span><h3>Установить навык</h3><p>Папка <code>skills/ucoz-ai-readiness-skill</code> кладётся в каталог навыков агента — один раз. Навык оформлен под конвенции каталога skills uCoz.</p></div>
+    <div class="step"><span class="n">3</span><h3>Написать агенту</h3><p>Обычными словами: «Вот мой сайт: https://мой-сайт.ucoz.ru. Исправь всё, сделай хорошо». Дальше агент работает сам.</p></div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h3>Что агент делает после вашей фразы</h3>
+    <ol class="limits">
+      <li>Находит сайт в аккаунте и проверяет карантин — на карантине предупреждает и не снимает его без вашего согласия.</li>
+      <li>Запускает <code>plan</code>: аудит, черновики <code>llms.txt</code>, JSON-LD и <code>robots.txt</code> только из подтверждённых фактов сайта и список того, чего не хватает.</li>
+      <li>Показывает план и спрашивает разрешение. После «да» делает бэкап и вносит минимальные правки через MCP.</li>
+      <li>Проверяет живой сайт, повторяет аудит и показывает отчёт «Было → Стало».</li>
+    </ol>
+    <p style="color:var(--muted);font-size:14px;margin:12px 0 0">Если на сайте нет адреса, телефона, часов работы, цен или фото — агент их не придумывает: перечисляет, что стоит добавить, и ждёт данные от владельца.</p>
+  </div>
+</section>
+
+<section aria-labelledby="checks">
+  <h2 id="checks">Что проверяет аудитор</h2>
+  <div class="checks">
+    <div class="check"><b>25</b><h3>Обнаружение и индексация</h3><p><code>robots.txt</code> и доступ AI-ботов, <code>sitemap.xml</code>, <code>noindex</code> на главной.</p></div>
+    <div class="check"><b>30</b><h3>Структурированные данные</h3><p>JSON-LD: корректность, обязательные и рекомендуемые поля 8 типов, дубликаты.</p></div>
+    <div class="check"><b>25</b><h3>Метаданные и семантика</h3><p><code>title</code>, <code>description</code>, Open Graph, <code>canonical</code>, <code>lang</code>, <code>h1</code>, иерархия заголовков, <code>alt</code>, текст без JS.</p></div>
+    <div class="check"><b>20</b><h3>Контент для AI-агентов</h3><p><code>llms.txt</code>: UTF-8, H1, описание, секции, ссылки и их доступность.</p></div>
   </div>
 </section>
 
@@ -122,7 +173,15 @@ a{color:var(--accent)}
     <a class="btn" href="https://zerno-coffee.usite.pro/" target="_blank" rel="noopener"><b>Демо-сайт</b><small>zerno-coffee.usite.pro</small></a>
     <a class="btn" href="https://zerno-coffee.usite.pro/llms.txt" target="_blank" rel="noopener"><b>/llms.txt</b><small>zerno-coffee.usite.pro/llms.txt</small></a>
     <a class="btn" href="https://validator.schema.org/#url=https%3A%2F%2Fzerno-coffee.usite.pro%2F" target="_blank" rel="noopener"><b>Schema.org Validator</b><small>проверка JSON-LD главной</small></a>
+    <a class="btn" href="report.html"><b>Отчёт Было → Стало</b><small>report.html — самодостаточная страница</small></a>
     <a class="btn" href="https://github.com/acneangelx/ucoz-ai-readiness" target="_blank" rel="noopener"><b>Репозиторий на GitHub</b><small>github.com/acneangelx/ucoz-ai-readiness</small></a>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h3>Зачем это uCoz</h3>
+    <ul class="limits">
+      <li><b>Retention.</b> Понятный навык под актуальный запрос владельца: «будет ли мой сайт понятен AI».</li>
+      <li><b>Acquisition.</b> Публичный бесплатный аудит по ссылке — лид-магнит; навык готов для каталога skills uCoz.</li>
+    </ul>
   </div>
 </section>
 
@@ -140,14 +199,20 @@ a{color:var(--accent)}
   <h2 id="qs">Быстрый старт за 1 минуту</h2>
   <div class="card steps">
     <div>
-      <h3>1. Установите навык</h3>
-      <p style="margin:0 0 8px;color:var(--muted)">Скопируйте папку навыка в каталог навыков вашего агента (например, <code>.claude/skills/</code>) и подключите MCP uCoz из <code>.mcp.json</code>.</p>
+      <h3>1. Установите навык и подключите MCP</h3>
+      <p style="margin:0 0 8px;color:var(--muted)">Скопируйте папку навыка в каталог навыков вашего агента (например, <code>~/.claude/skills/</code>) и подключите MCP uCoz из <code>.mcp.json</code>. Навыка пока нет в каталоге uCoz — он ставится из репозитория; <code>register_usage</code> вернёт <code>NOT_FOUND</code>, это не ошибка.</p>
       <pre>git clone https://github.com/acneangelx/ucoz-ai-readiness
 cd ucoz-ai-readiness
 cp -r skills/ucoz-ai-readiness-skill ~/.claude/skills/</pre>
     </div>
     <div>
-      <h3>2. Дали ссылку и «исправь всё»? Начните с плана (только стандартная библиотека Python 3.9+)</h3>
+      <h3>2. Напишите агенту</h3>
+      <p style="margin:0 0 8px;color:var(--muted)">Никаких команд: агент сам запустит аудит, покажет план и внесёт правки после вашего «да».</p>
+      <pre>Вот мой сайт: https://мой-сайт.ucoz.ru
+Исправь всё, сделай хорошо.</pre>
+    </div>
+    <div>
+      <h3>3. Для инженеров: CLI (только стандартная библиотека Python 3.9+)</h3>
       <pre>python scripts/ai_readiness_audit.py plan https://example.com --max-pages 12 \
   --out reports/plan.json --md reports/plan.md --html reports/plan.html \
   --llms reports/llms.txt --jsonld reports/jsonld.json
@@ -157,10 +222,7 @@ python scripts/ai_readiness_audit.py validate-llms https://example.com/llms.txt
 python scripts/ai_readiness_audit.py validate-jsonld https://example.com/
 python scripts/ai_readiness_audit.py diff reports/before.json reports/after.json \
   --md reports/diff.md --html reports/report.html</pre>
-    </div>
-    <div>
-      <h3>3. Прогоните тесты (офлайн, 29 тестов)</h3>
-      <pre>python -m unittest discover -s tests -v</pre>
+      <p style="margin:8px 0 0;color:var(--muted);font-size:14px">Оффлайн-тесты: <code>python -m unittest discover -s tests -v</code> — 29 тестов, без сети.</p>
     </div>
   </div>
 </section>
