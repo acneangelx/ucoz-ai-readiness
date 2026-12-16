@@ -36,6 +36,7 @@ import html as htmllib
 import json
 import re
 import sys
+import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from html.parser import HTMLParser
@@ -50,6 +51,22 @@ TOOL_VERSION = "1.0"
 USER_AGENT = "uCozAIAudit/1.0 (+https://www.ucoz.com/mcp)"
 DEFAULT_TIMEOUT = 15.0
 DEFAULT_MAX_PAGES = 12
+
+# Поисковые AI-боты vs боты сбора данных для обучения моделей.
+AI_SEARCH_BOTS: Tuple[str, ...] = (
+    "OAI-SearchBot",
+    "PerplexityBot",
+    "ChatGPT-User",
+)
+AI_TRAINING_BOTS: Tuple[str, ...] = (
+    "GPTBot",
+    "ClaudeBot",
+    "Claude-Web",
+    "Google-Extended",
+    "CCBot",
+    "Applebot-Extended",
+    "Bytespider",
+)
 
 # Боты, для которых проверяется явный запрет в robots.txt.
 CORE_AI_BOTS: Tuple[str, ...] = (
@@ -80,6 +97,15 @@ JSONLD_RE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 MD_LINK_RE = re.compile(r"(?<!!)\[([^\]]*)\]\(([^)\s]+)\)")
+UCOZ_BROKEN_MODULE_RE = re.compile(
+    r"(?:модуль\s+не\s+активирован|module\s+is\s+not\s+installed|модуль\s+отключ[её]н)",
+    re.IGNORECASE,
+)
+UCOZ_RAW_MACRO_RE = re.compile(r"\$[A-Z][A-Z0-9_]{2,}\$")
+FORM_PROMISE_RE = re.compile(
+    r"(?:форм[ауые]\s+обратной\s+связи|через\s+форму|заполните\s+форму)",
+    re.IGNORECASE,
+)
 
 # ---------------------------------------------------------------------------
 # Schema.org: поддерживаемый набор типов
@@ -269,7 +295,9 @@ def write_text_file(path: str, text: str) -> None:
     target = Path(path)
     if str(target.parent) not in ("", "."):
         target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(text, encoding="utf-8", newline="\n")
+    # Path.write_text(..., newline=...) появился только в Python 3.10; open() совместим с 3.9+.
+    with target.open("w", encoding="utf-8", newline="\n") as out:
+        out.write(text)
 
 
 def write_json_file(path: str, payload: Dict[str, Any]) -> None:
@@ -330,46 +358,69 @@ class FetchResult:
 
 
 class HttpFetcher:
-    """Последовательный HTTP-загрузчик с кэшем. Без внешних зависимостей."""
+    """Последовательный HTTP-загрузчик с ретраями и кэшем успешных/постоянных ответов."""
 
-    def __init__(self, timeout: float = DEFAULT_TIMEOUT, max_bytes: int = 4 * 1024 * 1024):
+    RETRYABLE_HTTP = (502, 503, 504)
+
+    def __init__(
+        self,
+        timeout: float = DEFAULT_TIMEOUT,
+        max_bytes: int = 4 * 1024 * 1024,
+        retries: int = 2,
+        retry_backoff: float = 0.3,
+    ):
         self.timeout = timeout
         self.max_bytes = max_bytes
+        self.retries = max(0, int(retries))
+        self.retry_backoff = max(0.0, float(retry_backoff))
         self.cache: Dict[str, FetchResult] = {}
 
     def get(self, url: str) -> FetchResult:
         if url in self.cache:
             return self.cache[url]
-        request = Request(
-            url,
-            headers={
-                "User-Agent": USER_AGENT,
-                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.7",
-                "Accept-Language": "ru,en;q=0.8",
-            },
-        )
-        try:
-            with urlopen(request, timeout=self.timeout) as response:
-                body = response.read(self.max_bytes)
-                final_url = response.geturl() or url
-                result = FetchResult(
-                    url,
-                    getattr(response, "status", 200) or 200,
-                    response.headers.get("Content-Type", ""),
-                    body,
-                    final_url=final_url,
-                )
-        except HTTPError as exc:
-            body = b""
+        result = FetchResult(url, 0, "", b"", "unknown error")
+        for attempt in range(self.retries + 1):
+            request = Request(
+                url,
+                headers={
+                    "User-Agent": USER_AGENT,
+                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.7",
+                    "Accept-Language": "ru,en;q=0.8",
+                },
+            )
+            retry = False
             try:
-                body = exc.read(self.max_bytes)
-            except Exception:  # noqa: BLE001 - тело ошибки не критично
+                with urlopen(request, timeout=self.timeout) as response:
+                    body = response.read(self.max_bytes)
+                    final_url = response.geturl() or url
+                    result = FetchResult(
+                        url,
+                        getattr(response, "status", 200) or 200,
+                        response.headers.get("Content-Type", ""),
+                        body,
+                        final_url=final_url,
+                    )
+            except HTTPError as exc:
                 body = b""
-            headers = exc.headers.get("Content-Type", "") if exc.headers else ""
-            result = FetchResult(url, int(exc.code or 0), headers, body, str(exc.reason or exc))
-        except (URLError, OSError, ValueError) as exc:
-            result = FetchResult(url, 0, "", b"", str(exc))
-        self.cache[url] = result
+                try:
+                    body = exc.read(self.max_bytes)
+                except Exception:  # noqa: BLE001 - тело ошибки не критично
+                    body = b""
+                headers = exc.headers.get("Content-Type", "") if exc.headers else ""
+                code = int(exc.code or 0)
+                result = FetchResult(url, code, headers, body, str(exc.reason or exc))
+                if code in self.RETRYABLE_HTTP:
+                    retry = True
+            except (URLError, OSError, ValueError) as exc:
+                result = FetchResult(url, 0, "", b"", str(exc))
+                retry = True
+            if not retry:
+                break
+            if attempt < self.retries and self.retry_backoff > 0:
+                time.sleep(self.retry_backoff * (attempt + 1))
+        # Временные сбои сети и 5xx не кэшируем, чтобы повторный запрос в прогоне мог пройти.
+        if result.status != 0 and result.status < 500:
+            self.cache[url] = result
         return result
 
 
@@ -433,6 +484,7 @@ def make_fetcher(target: str, timeout: float = DEFAULT_TIMEOUT) -> Tuple[Any, st
 
 SKIP_TAGS = {"script", "style", "noscript", "template", "svg", "iframe", "canvas", "object"}
 HEADING_TAGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
+SECTION_TAGS = {"header", "footer", "nav", "main", "aside"}
 # Теги, текст которых собирается как отдельный абзац для черновиков llms.txt.
 PARA_TAGS = {"p", "li", "blockquote", "dd", "figcaption"}
 # Абзацы короче этого порога (подписи, «Подробнее», копирайты) в черновики не берём.
@@ -455,15 +507,20 @@ class PageParser(HTMLParser):
         self.headings: List[Tuple[int, str]] = []
         self.images: List[Dict[str, Optional[str]]] = []
         self.links: List[str] = []
+        self.link_entries: List[Dict[str, str]] = []
+        self.has_form = False
         # Текст абзацев из HTML без JS — материал для черновиков llms.txt.
         self.paragraphs: List[str] = []
         self.robots = ""
         self._skip_depth = 0
         self._skip_stack: List[str] = []
+        self._section_stack: List[str] = []
         self._in_title = False
         self._heading_buf: Optional[List[str]] = None
         self._heading_level = 0
         self._para_buf: Optional[List[str]] = None
+        self._link_buf: Optional[List[str]] = None
+        self._link_meta: Optional[Dict[str, str]] = None
         self._text_parts: List[str] = []
 
     # -- внутреннее ------------------------------------------------------
@@ -483,6 +540,18 @@ class PageParser(HTMLParser):
                 self.paragraphs.append(text)
             self._para_buf = None
 
+    def _flush_link(self) -> None:
+        if self._link_meta is not None:
+            text = normalize_space(" ".join(self._link_buf or []))
+            self.link_entries.append({
+                "href": self._link_meta["href"],
+                "rel": self._link_meta["rel"],
+                "section": self._link_meta["section"],
+                "text": text,
+            })
+            self._link_meta = None
+            self._link_buf = None
+
     # -- HTMLParser ------------------------------------------------------
     def handle_starttag(self, tag: str, attrs: Sequence[Tuple[str, Optional[str]]]) -> None:
         tag = tag.lower()
@@ -491,6 +560,8 @@ class PageParser(HTMLParser):
             self._skip_depth += 1
             self._skip_stack.append(tag)
             return
+        if tag in SECTION_TAGS:
+            self._section_stack.append(tag)
         if tag in PARA_TAGS:
             self._flush_paragraph()
             self._para_buf = []
@@ -500,6 +571,8 @@ class PageParser(HTMLParser):
             self.lang = a.get("lang", "") or self.lang
         elif tag == "title":
             self._in_title = True
+        elif tag == "form":
+            self.has_form = True
         elif tag == "meta":
             key = (a.get("name") or a.get("property") or "").strip().lower()
             content = a.get("content", "")
@@ -521,10 +594,19 @@ class PageParser(HTMLParser):
             href = a.get("href", "")
             if href:
                 self.links.append(href)
+                self._flush_link()
+                self._link_meta = {
+                    "href": href,
+                    "rel": a.get("rel", "").lower(),
+                    "section": self._section_stack[-1] if self._section_stack else "body",
+                }
+                self._link_buf = []
         elif tag == "br":
             self._text_parts.append(" ")
             if self._para_buf is not None:
                 self._para_buf.append(" ")
+            if self._link_buf is not None:
+                self._link_buf.append(" ")
 
     def handle_startendtag(self, tag: str, attrs: Sequence[Tuple[str, Optional[str]]]) -> None:
         self.handle_starttag(tag, attrs)
@@ -537,10 +619,16 @@ class PageParser(HTMLParser):
                 self._skip_stack.pop()
             self._skip_depth = max(0, self._skip_depth - 1)
             return
+        if tag in SECTION_TAGS:
+            if tag in self._section_stack:
+                idx = len(self._section_stack) - 1 - self._section_stack[::-1].index(tag)
+                self._section_stack.pop(idx)
         if tag in PARA_TAGS:
             self._flush_paragraph()
         if tag == "title":
             self._in_title = False
+        elif tag == "a":
+            self._flush_link()
         elif tag in HEADING_TAGS:
             self._flush_heading()
 
@@ -554,12 +642,15 @@ class PageParser(HTMLParser):
             self._heading_buf.append(data)
         if self._para_buf is not None:
             self._para_buf.append(data)
+        if self._link_buf is not None:
+            self._link_buf.append(data)
         self._text_parts.append(data)
 
     def close(self) -> None:
         super().close()
         self._flush_heading()
         self._flush_paragraph()
+        self._flush_link()
 
     # -- результаты ------------------------------------------------------
     @property
@@ -673,9 +764,15 @@ def robots_report(groups: List[Dict[str, Any]], request_path: str = "/") -> Dict
     for bot in CORE_AI_BOTS:
         if not robots_allows(groups, bot, request_path):
             blocked.append(bot)
+    search_set = {b.lower() for b in AI_SEARCH_BOTS}
+    training_set = {b.lower() for b in AI_TRAINING_BOTS}
+    blocked_search = [b for b in blocked if b.lower() in search_set]
+    blocked_training = [b for b in blocked if b.lower() in training_set]
     wildcard_allowed = robots_allows(groups, "*", request_path)
     return {
         "blocked_ai_bots": blocked,
+        "blocked_search_bots": blocked_search,
+        "blocked_training_bots": blocked_training,
         "wildcard_allows_root": wildcard_allowed,
         "ai_bots_allowed": len(CORE_AI_BOTS) - len(blocked),
         "ai_bots_total": len(CORE_AI_BOTS),
@@ -1191,7 +1288,8 @@ def page_checks(url: str, parser: PageParser) -> List[Dict[str, Any]]:
             checks.append(mk("images.alt", "metadata", 8, level,
                              f"alt есть у {with_alt} из {total} изображений.", url, ratio=ratio))
 
-    text_length = parser.text_length()
+    visible = parser.visible_text
+    text_length = len(visible)
     if text_length < 200:
         checks.append(mk("content.visible_text", "metadata", 8, "critical",
                          f"Видимого текста в HTML всего {text_length} символов — контент недоступен без рендеринга JS.",
@@ -1201,6 +1299,30 @@ def page_checks(url: str, parser: PageParser) -> List[Dict[str, Any]]:
         level = "pass" if ratio >= 0.7 else "warning"
         checks.append(mk("content.visible_text", "metadata", 8, level,
                          f"Видимого текста без JS: {text_length} символов.", url, ratio=ratio))
+
+    broken_hits: List[str] = []
+    for m in UCOZ_BROKEN_MODULE_RE.finditer(visible):
+        token = m.group(0)
+        if token not in broken_hits:
+            broken_hits.append(token)
+    for m in UCOZ_RAW_MACRO_RE.finditer(visible):
+        token = m.group(0)
+        if token not in broken_hits:
+            broken_hits.append(token)
+    if broken_hits:
+        checks.append(mk(
+            "ucoz.broken_module", "metadata", 10, "critical",
+            f"На странице найдена системная заглушка/нераскрытый макрос uCoz ({', '.join(broken_hits[:3])}) — "
+            "AI может пообещать гостю неработающую функцию.",
+            url,
+        ))
+    elif FORM_PROMISE_RE.search(visible) and not parser.has_form:
+        checks.append(mk(
+            "content.missing_form", "metadata", 6, "warning",
+            "В тексте страницы обещана форма обратной связи, но тег <form> в HTML отсутствует — "
+            "проверьте работу формы до публикации в llms.txt.",
+            url,
+        ))
 
     return checks
 
@@ -1244,9 +1366,11 @@ def is_crawlable(link: str, start_url: str) -> bool:
     return True
 
 
-def crawl(fetcher: Any, start_url: str, max_pages: int) -> List[PageData]:
+def crawl_site(fetcher: Any, start_url: str, max_pages: int) -> Tuple[List[PageData], List[Dict[str, Any]]]:
     pages: List[PageData] = []
+    broken_links: List[Dict[str, Any]] = []
     seen: set = set()
+    referrers: Dict[str, str] = {}
     queue: List[str] = [start_url]
     while queue and len(pages) < max_pages:
         url = strip_fragment(queue.pop(0))
@@ -1257,6 +1381,13 @@ def crawl(fetcher: Any, start_url: str, max_pages: int) -> List[PageData]:
         if result.status != 200:
             if url == start_url:
                 pages.append(PageData(url, result, None, ""))
+            elif result.status != 0 and result.status < 500:
+                broken_links.append({
+                    "url": url,
+                    "status": result.status,
+                    "error": result.error,
+                    "source": referrers.get(url, start_url),
+                })
             continue
         if not is_html_result(result, url):
             continue
@@ -1268,7 +1399,13 @@ def crawl(fetcher: Any, start_url: str, max_pages: int) -> List[PageData]:
             if link in seen or link in queue:
                 continue
             if is_crawlable(link, start_url):
+                referrers.setdefault(link, url)
                 queue.append(link)
+    return pages, broken_links
+
+
+def crawl(fetcher: Any, start_url: str, max_pages: int) -> List[PageData]:
+    pages, _broken = crawl_site(fetcher, start_url, max_pages)
     return pages
 
 
@@ -1329,12 +1466,18 @@ def audit_site(
     if start_result.status == 200 and final_start != start_url:
         start_url = final_start
 
-    pages = crawl(fetcher, start_url, max_pages)
+    pages, broken_links = crawl_site(fetcher, start_url, max_pages)
     home = pages[0] if pages else None
     site_reachable = bool(home and home.result.ok() and home.parser is not None)
 
     all_checks: List[Dict[str, Any]] = []
-    entities: Dict[str, Any] = {"jsonld_types": [], "llms_txt": None, "robots": None, "sitemap": None}
+    entities: Dict[str, Any] = {
+        "jsonld_types": [],
+        "llms_txt": None,
+        "robots": None,
+        "sitemap": None,
+        "broken_links": broken_links,
+    }
     page_summaries: List[Dict[str, Any]] = []
 
     # --- Обнаружение и индексация -------------------------------------
@@ -1344,8 +1487,18 @@ def audit_site(
         discovery.append(mk("site.reachable", "discovery", 20, "critical",
                             f"Главная страница недоступна (HTTP {home.result.status if home else 0}: {reason})."))
 
+    if broken_links:
+        details_msg = [f"{b['url']} (HTTP {b['status']}, со страницы {b['source']})" for b in broken_links[:10]]
+        discovery.append(mk(
+            "crawl.broken_links", "discovery", 10, "critical",
+            f"Найдены битые внутренние ссылки ({len(broken_links)}): "
+            + ", ".join(f"{b['url']} (HTTP {b['status']})" for b in broken_links[:5]) + ".",
+            details={"messages": details_msg},
+        ))
+
     robots_url = urljoin(start_url, "/robots.txt")
     robots_result = fetcher.get(robots_url)
+    robots_incomplete = robots_result.status == 0 or robots_result.status >= 500
     robots_text = robots_result.text() if robots_result.ok() else ""
     groups, declared_sitemaps = parse_robots(robots_text)
     robots_info = robots_report(groups)
@@ -1353,36 +1506,51 @@ def audit_site(
         "url": robots_url,
         "http_status": robots_result.status,
         "sitemaps": declared_sitemaps,
+        "incomplete": robots_incomplete,
         **robots_info,
     }
+    if robots_incomplete:
+        entities["robots"]["error"] = robots_result.error
 
-    if robots_result.ok() and robots_text.strip():
-        discovery.append(mk("robots.present", "discovery", 8, "pass", "robots.txt доступен."))
-    elif robots_result.ok():
-        discovery.append(mk("robots.present", "discovery", 8, "warning", "robots.txt пустой."))
-    else:
-        discovery.append(mk("robots.present", "discovery", 8, "warning",
-                            f"robots.txt недоступен (HTTP {robots_result.status})."))
-
-    if robots_info["wildcard_allows_root"]:
-        discovery.append(mk("robots.allows_root", "discovery", 10, "pass",
-                            "Для всех ботов корень сайта открыт."))
-    else:
-        discovery.append(mk("robots.allows_root", "discovery", 10, "critical",
-                            "Директива «Disallow: /» закрывает сайт целиком (признак карантина или полного запрета)."))
-
-    blocked = robots_info["blocked_ai_bots"]
-    ratio = robots_info["ai_bots_allowed"] / robots_info["ai_bots_total"]
-    if blocked:
+    if robots_incomplete:
+        detail = robots_result.error or f"HTTP {robots_result.status}"
         discovery.append(mk(
-            "robots.ai_bots", "discovery", 10, "critical",
-            "Для AI-ботов есть явный запрет: " + ", ".join(blocked) + ".",
-            ratio=ratio,
+            "robots.fetch_error", "discovery", 8, "warning",
+            f"Не удалось загрузить robots.txt ({detail}) — проверка неполная, не считайте файл пустым.",
         ))
     else:
-        discovery.append(mk("robots.ai_bots", "discovery", 10, "pass",
-                            "AI-боты (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended) не заблокированы.",
-                            ratio=1.0))
+        if robots_result.ok() and robots_text.strip():
+            discovery.append(mk("robots.present", "discovery", 8, "pass", "robots.txt доступен."))
+        elif robots_result.ok():
+            discovery.append(mk("robots.present", "discovery", 8, "warning", "robots.txt пустой."))
+        else:
+            discovery.append(mk("robots.present", "discovery", 8, "warning",
+                                f"robots.txt недоступен (HTTP {robots_result.status})."))
+
+        if robots_info["wildcard_allows_root"]:
+            discovery.append(mk("robots.allows_root", "discovery", 10, "pass",
+                                "Для всех ботов корень сайта открыт."))
+        else:
+            discovery.append(mk("robots.allows_root", "discovery", 10, "critical",
+                                "Директива «Disallow: /» закрывает сайт целиком (признак карантина или полного запрета)."))
+
+        blocked = robots_info["blocked_ai_bots"]
+        blocked_search = robots_info["blocked_search_bots"]
+        ratio = robots_info["ai_bots_allowed"] / robots_info["ai_bots_total"]
+        if blocked:
+            # Осознанный opt-out только от обучения (при открытом поиске и корне) — warning, а не critical.
+            only_training_optout = bool(not blocked_search and robots_info["wildcard_allows_root"])
+            bot_status = "warning" if only_training_optout else "critical"
+            note = " (запрещены только боты обучения; AI-поиск открыт)" if only_training_optout else ""
+            discovery.append(mk(
+                "robots.ai_bots", "discovery", 10, bot_status,
+                "Для AI-ботов есть явный запрет: " + ", ".join(blocked) + "." + note,
+                ratio=ratio,
+            ))
+        else:
+            discovery.append(mk("robots.ai_bots", "discovery", 10, "pass",
+                                "AI-боты (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended) не заблокированы.",
+                                ratio=1.0))
 
     sitemap_url = declared_sitemaps[0] if declared_sitemaps else urljoin(start_url, "/sitemap.xml")
     sitemap_result = fetcher.get(sitemap_url)
@@ -1403,12 +1571,13 @@ def audit_site(
         discovery.append(mk("sitemap.urls", "discovery", 4, "warning",
                             "Без sitemap.xml AI-краулерам сложнее найти страницы."))
 
-    if declared_sitemaps:
-        discovery.append(mk("robots.sitemap_ref", "discovery", 3, "pass",
-                            "robots.txt ссылается на sitemap."))
-    else:
-        discovery.append(mk("robots.sitemap_ref", "discovery", 3, "warning",
-                            "В robots.txt нет директивы Sitemap:."))
+    if not robots_incomplete:
+        if declared_sitemaps:
+            discovery.append(mk("robots.sitemap_ref", "discovery", 3, "pass",
+                                "robots.txt ссылается на sitemap."))
+        else:
+            discovery.append(mk("robots.sitemap_ref", "discovery", 3, "warning",
+                                "В robots.txt нет директивы Sitemap:."))
 
     if home and home.parser is not None:
         if "noindex" in home.parser.robots or "none" in home.parser.robots.split(","):
@@ -1425,7 +1594,19 @@ def audit_site(
     llms_report: Optional[Dict[str, Any]] = None
     # HTML-заглушка или пустой llms.txt: категория получает 0 баллов.
     llms_blocking = False
-    if llms_result.status == 200:
+    if llms_result.status == 0 or llms_result.status >= 500:
+        detail = llms_result.error or f"HTTP {llms_result.status}"
+        entities["llms_txt"] = {
+            "url": llms_url,
+            "http_status": llms_result.status,
+            "error": llms_result.error,
+            "incomplete": True,
+        }
+        agent_content.append(mk(
+            "llms.fetch_error", "agent_content", 12, "warning",
+            f"Не удалось загрузить /llms.txt ({detail}) — проверка неполная, не перезаписывайте файл вслепую.",
+        ))
+    elif llms_result.status == 200:
         raw = llms_result.content
         try:
             raw.decode("utf-8")
@@ -1950,6 +2131,19 @@ def render_audit_md(report: Dict[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 
 
+def as_report(data: Any) -> Dict[str, Any]:
+    """Нормализует входной отчёт (поддерживает и audit.json, и plan.json)."""
+    if isinstance(data, dict) and isinstance(data.get("report"), dict):
+        data = data["report"]
+    if (
+        not isinstance(data, dict)
+        or not isinstance(data.get("issues"), list)
+        or not isinstance(data.get("categories"), dict)
+    ):
+        raise ValueError("Неверный формат отчёта: ожидается JSON от audit или plan.")
+    return data
+
+
 def _issue_map(report: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     mapping: Dict[str, Dict[str, Any]] = {}
     for issue in report.get("issues", []):
@@ -1959,13 +2153,22 @@ def _issue_map(report: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
 
 
 def build_diff(before: Dict[str, Any], after: Dict[str, Any]) -> Dict[str, Any]:
+    before = as_report(before)
+    after = as_report(after)
     before_map = _issue_map(before)
     after_map = _issue_map(after)
 
-    resolved = [
-        issue for key, issue in before_map.items()
-        if issue["status"] != "pass" and (key not in after_map or after_map[key]["status"] == "pass")
-    ]
+    resolved: List[Dict[str, Any]] = []
+    unverified: List[Dict[str, Any]] = []
+    for key, issue in before_map.items():
+        if issue["status"] == "pass":
+            continue
+        current = after_map.get(key)
+        if current is None:
+            unverified.append(issue)
+        elif current["status"] == "pass":
+            resolved.append(issue)
+
     remaining = [
         issue for key, issue in after_map.items()
         if issue["status"] != "pass" and key in before_map and before_map[key]["status"] != "pass"
@@ -1974,6 +2177,11 @@ def build_diff(before: Dict[str, Any], after: Dict[str, Any]) -> Dict[str, Any]:
         issue for key, issue in after_map.items()
         if issue["status"] != "pass" and (key not in before_map or before_map[key]["status"] == "pass")
     ]
+
+    before_pages = {p["url"] for p in (before.get("pages") or []) if isinstance(p, dict) and p.get("url")}
+    after_pages = {p["url"] for p in (after.get("pages") or []) if isinstance(p, dict) and p.get("url")}
+    lost_pages = sorted(before_pages - after_pages)
+    added_pages = sorted(after_pages - before_pages)
 
     before_types = set((before.get("entities") or {}).get("jsonld_types") or [])
     after_types = set((after.get("entities") or {}).get("jsonld_types") or [])
@@ -2012,8 +2220,12 @@ def build_diff(before: Dict[str, Any], after: Dict[str, Any]) -> Dict[str, Any]:
         "delta": int(after.get("score", 0)) - int(before.get("score", 0)),
         "categories": category_rows,
         "resolved": sorted(resolved, key=lambda i: i["id"]),
+        "unverified": sorted(unverified, key=lambda i: i["id"]),
         "remaining": sorted(remaining, key=lambda i: i["id"]),
         "new": sorted(new, key=lambda i: i["id"]),
+        "lost_pages": lost_pages,
+        "added_pages": added_pages,
+        "pages_changed": bool(lost_pages or added_pages),
         "added_types": added_types,
         "removed_types": removed_types,
         "llms_before": ((before.get("entities") or {}).get("llms_txt") or {}).get("http_status") == 200,
@@ -2037,8 +2249,10 @@ def render_diff_html(diff: Dict[str, Any]) -> str:
         for row in diff["categories"]
     )
     resolved = diff["resolved"]
+    unverified = diff.get("unverified") or []
     remaining = diff["remaining"]
     new = diff["new"]
+    lost_pages = diff.get("lost_pages") or []
 
     types_block = ""
     if diff["added_types"] or diff["removed_types"]:
@@ -2049,6 +2263,24 @@ def render_diff_html(diff: Dict[str, Any]) -> str:
     llms_note = ""
     if diff["llms_after"] and not diff["llms_before"]:
         llms_note = '<p class="small muted" style="margin:12px 0 0">llms.txt появился: карта сайта для AI-агентов теперь доступна.</p>'
+
+    pages_warning = ""
+    if diff.get("pages_changed"):
+        lost_txt = ", ".join(esc(u) for u in lost_pages[:5])
+        pages_warning = (
+            '<p class="small muted" style="margin:10px 0 0">'
+            'Внимание: набор проверенных страниц изменился — сравнение неполное.'
+            + (f' Пропали из обхода: {lost_txt}.' if lost_pages else '')
+            + "</p>"
+        )
+
+    unverified_block = ""
+    if unverified:
+        unverified_block = (
+            f'<section class="panel"><h2>Не удалось проверить · {len(unverified)}</h2>'
+            '<p class="small muted" style="margin-top:0">Эти проверки не попали в повторный аудит (страница пропала или недоступна) и не засчитаны как исправленные.</p>'
+            f'{_issues_table(unverified, with_category=True)}</section>'
+        )
 
     body = f"""
 <header class="top">
@@ -2071,8 +2303,9 @@ def render_diff_html(diff: Dict[str, Any]) -> str:
     </div>
     <div style="flex:1 1 240px">
       <div style="font-size:34px;letter-spacing:-.02em;line-height:1.1">{_delta_badge(diff["delta"])}</div>
-      <p class="muted" style="margin:8px 0 0">Закрыто проблем: <b>{len(resolved)}</b> · осталось: <b>{len(remaining)}</b> ·
-      новых: <b>{len(new)}</b></p>
+      <p class="muted" style="margin:8px 0 0">Закрыто проблем: <b>{len(resolved)}</b> · не проверено: <b>{len(unverified)}</b> ·
+      осталось: <b>{len(remaining)}</b> · новых: <b>{len(new)}</b></p>
+      {pages_warning}
     </div>
   </div>
 </section>
@@ -2092,6 +2325,8 @@ def render_diff_html(diff: Dict[str, Any]) -> str:
   <h2>Закрытые проблемы · {len(resolved)}</h2>
   {_issues_table(resolved, with_category=True) if resolved else '<p class="muted">Нет — сравнение не нашло закрытых пунктов.</p>'}
 </section>
+
+{unverified_block}
 
 <section class="panel">
   <h2>Осталось исправить · {len(remaining)}</h2>
@@ -2115,6 +2350,11 @@ def render_diff_md(diff: Dict[str, Any]) -> str:
     lines.append(f"**Оценка: {diff['before']['score']} → {diff['after']['score']} "
                  f"({'+' if diff['delta'] > 0 else ''}{diff['delta']})**")
     lines.append("")
+    if diff.get("pages_changed"):
+        lines.append("> Внимание: набор проверенных страниц изменился — сравнение неполное.")
+        for lost in diff.get("lost_pages") or []:
+            lines.append(f"> Пропала страница: `{lost}`")
+        lines.append("")
     lines.append("| Категория | Было | Стало | Δ |")
     lines.append("|---|---:|---:|---:|")
     for row in diff["categories"]:
@@ -2125,7 +2365,11 @@ def render_diff_md(diff: Dict[str, Any]) -> str:
     if diff["added_types"]:
         lines.append("Добавленные типы Schema.org: " + ", ".join(diff["added_types"]))
         lines.append("")
-    for key, title in (("resolved", "Закрытые проблемы"), ("remaining", "Осталось исправить"), ("new", "Новые замечания")):
+    sections = [("resolved", "Закрытые проблемы")]
+    if diff.get("unverified"):
+        sections.append(("unverified", "Не удалось проверить"))
+    sections.extend([("remaining", "Осталось исправить"), ("new", "Новые замечания")])
+    for key, title in sections:
         lines.append(f"## {title} · {len(diff[key])}")
         lines.append("")
         if not diff[key]:
@@ -2264,6 +2508,16 @@ ACTION_HINTS: Dict[str, Dict[str, str]] = {
         "how": "Главная отвечает ошибкой: AI-краулер и аудитор видят пустую страницу. Проверьте карантин, DNS и редиректы.",
         "where": "uCoz control panel · modules_read (quarantine_status)",
     },
+    "crawl.broken_links": {
+        "title": "Исправить битые внутренние ссылки (4xx/5xx)",
+        "how": "Некоторые внутренние ссылки отдают 404/ошибку — AI-агенты упираются в тупик, а аудит не может проверить удалённые страницы.",
+        "where": "uCoz: страницы, меню и контент (templates_write / content_write)",
+    },
+    "robots.fetch_error": {
+        "title": "Повторить проверку robots.txt",
+        "how": "Файл robots.txt не загрузился из-за сбоя сети или таймаута. Не перезаписывайте robots.txt вслепую — повторите аудит.",
+        "where": "сеть / повторный аудит",
+    },
     "robots.present": {
         "title": "Отдать robots.txt",
         "how": "Сейчас файла нет или он пустой. Черновик robots.txt в этом плане можно взять за основу.",
@@ -2303,6 +2557,11 @@ ACTION_HINTS: Dict[str, Dict[str, str]] = {
         "title": "Загрузить llms.txt",
         "how": "Черновик llms.txt из этого плана собран только из подтверждённого текста страниц. Провалидируйте его и загрузите в корень.",
         "where": "uCoz: файлы сайта (files_write, path=llms.txt)",
+    },
+    "llms.fetch_error": {
+        "title": "Повторить проверку /llms.txt",
+        "how": "Не удалось загрузить /llms.txt из-за сетевого таймаута или 5xx. Проверка неполная — не перезаписывайте файл вслепую до повторного запроса.",
+        "where": "сеть / повторный аудит",
     },
     "llms.utf8": {
         "title": "Сохранить llms.txt в UTF-8",
@@ -2449,6 +2708,16 @@ ACTION_HINTS: Dict[str, Dict[str, str]] = {
         "how": "AI-краулер не выполняет JS: если текст приходит скриптом, его для агента нет. Выведите текст серверным шаблоном.",
         "where": "uCoz: шаблон страницы (templates_write)",
     },
+    "ucoz.broken_module": {
+        "title": "Убрать заглушку неактивного модуля uCoz",
+        "how": "В живом HTML видна системная ошибка («Модуль не активирован» или нераскрытый макрос). Либо активируйте модуль и проверьте работу формы, либо уберите упоминание этой функции со страницы и из llms.txt.",
+        "where": "uCoz: модули и страницы (modules_write / templates_write)",
+    },
+    "content.missing_form": {
+        "title": "Проверить форму обратной связи",
+        "how": "Текст обещает форму обратной связи или бронирования, но тега <form> на странице нет. Не обещайте в llms.txt функцию, которой гость не сможет воспользоваться.",
+        "where": "uCoz: страница контактов (templates_write / content_write)",
+    },
 }
 
 CATEGORY_ORDER = {"discovery": 0, "structured_data": 1, "metadata": 2, "agent_content": 3}
@@ -2506,6 +2775,96 @@ def _social_links(links: Iterable[str], start_url: str) -> List[str]:
     return found[:6]
 
 
+PHONE_RE = re.compile(r"(?:\+\d{1,3}|8)[\s\-()]*\d{3}[\s\-()]*\d{3}[\s\-()]*\d{2}[\s\-()]*\d{2}")
+HOURS_RE = re.compile(r"(?:с\s*)?\b(?:[01]?\d|2[0-3]):[0-5]\d\s*(?:[–—\-]|до)\s*(?:[01]?\d|2[0-3]):[0-5]\d\b")
+PRICE_RANGE_RE = re.compile(
+    r"(?:\b\d[\d\s]{0,6}[–—\-]\s*\d[\d\s]{0,6}\s*(?:₽|руб\.?|RUB|\$|€)|\bот\s+\d[\d\s]{0,6}\s*(?:₽|руб\.?))",
+    re.IGNORECASE,
+)
+ADDRESS_RE = re.compile(
+    r"(?:г\.\s*[А-ЯЁA-Z][\w\-]+[^.!?\n]{2,60}|(?:ул\.|улица|пр\.|пр-т|проспект|пер\.|переулок|бул\.|пл\.)\s*[А-ЯЁA-Z0-9][^.!?\n]{2,60})",
+    re.IGNORECASE,
+)
+
+
+def _format_contact_preview(key: str, value: Any) -> str:
+    if isinstance(value, dict):
+        parts = [str(value[k]) for k in ("postalCode", "addressLocality", "streetAddress") if non_empty(value.get(k))]
+        if parts:
+            return ", ".join(parts)
+        return normalize_space(json.dumps(value, ensure_ascii=False))
+    if isinstance(value, list):
+        formatted = []
+        for item in value[:3]:
+            if isinstance(item, dict) and non_empty(item.get("opens")) and non_empty(item.get("closes")):
+                formatted.append(f"{item['opens']}–{item['closes']}")
+            else:
+                formatted.append(normalize_space(item))
+        return "; ".join(formatted)
+    return normalize_space(value)
+
+
+def _extract_contacts(html_pages: Sequence[PageData]) -> Dict[str, Dict[str, str]]:
+    """Ищет подтверждённые контактные данные в JSON-LD и видимом тексте страниц."""
+    found: Dict[str, Dict[str, str]] = {}
+    contact_keys = ("address", "telephone", "openingHoursSpecification", "priceRange")
+
+    # 1. Приоритет: уже размеченные данные из JSON-LD.
+    for page in html_pages:
+        for block in extract_jsonld(page.text):
+            if block.get("data") is None:
+                continue
+            for node in iter_jsonld_nodes(block["data"]):
+                if not isinstance(node, dict):
+                    continue
+                kinds = {canonical_type(t) for t in node_types(node)}
+                if not kinds & {"Organization", "LocalBusiness"}:
+                    continue
+                for key in contact_keys:
+                    if key not in found and non_empty(node.get(key)):
+                        found[key] = {
+                            "value": _format_contact_preview(key, node[key]),
+                            "source": f"JSON-LD ({page.url})",
+                        }
+
+    # 2. Фоллбэк: явные сигналы в HTML-ссылках (tel:) и тексте страниц.
+    for page in html_pages:
+        parser = page.parser
+        if parser is None:
+            continue
+        visible = parser.visible_text
+        if "telephone" not in found:
+            tel = next((e["href"][4:].strip() for e in parser.link_entries if e["href"].lower().startswith("tel:")), "")
+            if not tel:
+                m = PHONE_RE.search(visible)
+                if m:
+                    tel = normalize_space(m.group(0))
+            if tel:
+                found["telephone"] = {"value": tel, "source": f"текст/ссылка ({page.url})"}
+        if "openingHoursSpecification" not in found:
+            m = HOURS_RE.search(visible)
+            if m:
+                found["openingHoursSpecification"] = {
+                    "value": normalize_space(m.group(0)),
+                    "source": f"текст страницы ({page.url})",
+                }
+        if "priceRange" not in found:
+            m = PRICE_RANGE_RE.search(visible)
+            if m:
+                found["priceRange"] = {
+                    "value": normalize_space(m.group(0)),
+                    "source": f"текст страницы ({page.url})",
+                }
+        if "address" not in found:
+            m = ADDRESS_RE.search(visible)
+            if m:
+                found["address"] = {
+                    "value": normalize_space(m.group(0)).rstrip(".,;"),
+                    "source": f"текст страницы ({page.url})",
+                }
+    return found
+
+
 def collect_site_facts(pages: Sequence[PageData], start_url: str) -> Dict[str, Any]:
     """Собирает только те факты о сайте, которые подтверждены его же страницами."""
     facts: Dict[str, Any] = {
@@ -2516,6 +2875,8 @@ def collect_site_facts(pages: Sequence[PageData], start_url: str) -> Dict[str, A
         "language": "",
         "pages": [],
         "same_as": [],
+        "same_as_candidates": [],
+        "contacts": {},
         "summary_fallback": "",
     }
     html_pages = [page for page in pages if page.parser is not None]
@@ -2539,10 +2900,40 @@ def collect_site_facts(pages: Sequence[PageData], start_url: str) -> Dict[str, A
             if not facts["description"] and non_empty(node.get("description")):
                 facts["description"] = normalize_space(node["description"])
                 facts["description_source"] = "JSON-LD на главной"
-            if not facts["same_as"] and non_empty(node.get("sameAs")):
+            if non_empty(node.get("sameAs")):
                 same_as = node["sameAs"]
                 values = same_as if isinstance(same_as, list) else [same_as]
-                facts["same_as"] = [str(v) for v in values if non_empty(v)][:6]
+                for v in values:
+                    val = str(v).strip()
+                    if val and val not in facts["same_as"]:
+                        facts["same_as"].append(val)
+
+    # Проверяем rel="me" для явного подтверждения своих соцсетей, а прочие — только в кандидаты.
+    seen_candidates: set = set(facts["same_as"])
+    for page in html_pages:
+        for entry in page.parser.link_entries:
+            resolved = urljoin(start_url, entry["href"])
+            if not resolved.startswith(("http://", "https://")):
+                continue
+            if _normalized_host(resolved) not in SOCIAL_HOSTS:
+                continue
+            clean = strip_fragment(resolved)
+            rels = set(entry.get("rel", "").split())
+            if "me" in rels:
+                if clean not in facts["same_as"]:
+                    facts["same_as"].append(clean)
+                seen_candidates.add(clean)
+            elif clean not in seen_candidates:
+                seen_candidates.add(clean)
+                facts["same_as_candidates"].append({
+                    "url": clean,
+                    "page": page.url,
+                    "text": entry.get("text", ""),
+                    "section": entry.get("section", "body"),
+                })
+    facts["same_as"] = facts["same_as"][:6]
+    facts["same_as_candidates"] = facts["same_as_candidates"][:8]
+    facts["contacts"] = _extract_contacts(html_pages)
 
     if not facts["site_name"]:
         h1 = next((text for level, text in home.parser.headings if level == 1 and text), "")
@@ -2569,9 +2960,6 @@ def collect_site_facts(pages: Sequence[PageData], start_url: str) -> Dict[str, A
     if not facts["description"]:
         paragraphs = home.parser.paragraphs
         facts["summary_fallback"] = _first_sentence(paragraphs[0]) if paragraphs else _first_sentence(home.parser.visible_text)
-
-    if not facts["same_as"]:
-        facts["same_as"] = _social_links((link for page in html_pages for link in page.parser.links), start_url)
 
     for page in html_pages:
         parser = page.parser
@@ -2691,43 +3079,111 @@ def _render_robots(items: Sequence[Tuple[str, Any]]) -> str:
     return "\n\n".join(chunks) + "\n"
 
 
-def draft_robots_txt(current: str, start_url: str, sitemap_url: str = "") -> Dict[str, Any]:
-    """Черновик robots.txt: снимает запрет корня для AI-ботов, сохраняя остальные правила."""
+def draft_robots_txt(
+    current: str,
+    start_url: str,
+    sitemap_url: str = "",
+    allow_training_bots: bool = False,
+) -> Dict[str, Any]:
+    """Черновик robots.txt: открывает AI-поиск, сохраняет opt-out обучения и служебные запреты."""
     items = _robots_blocks(current)
-    ai_bots = {bot.lower() for bot in ALL_AI_BOTS}
+    search_bots = {bot.lower() for bot in AI_SEARCH_BOTS}
+    training_bots = {bot.lower() for bot in AI_TRAINING_BOTS}
+    all_ai = search_bots | training_bots
     notes: List[str] = []
     changed = False
 
+    # Служебные пути из группы «*» (например /admin) должны сохраняться для каждого бота по RFC 9309.
+    wildcard_blocks = [
+        block for kind, block in items
+        if kind == "group" and any(a.strip() == "*" for a in block["agents"])
+    ]
+    has_wildcard = bool(wildcard_blocks)
+    wildcard_disallows: List[Tuple[str, str]] = []
+    for block in wildcard_blocks:
+        for directive, rule in block["rules"]:
+            if directive == "disallow" and rule != "/" and (directive, rule) not in wildcard_disallows:
+                wildcard_disallows.append((directive, rule))
+
+    new_items: List[Tuple[str, Any]] = []
     for kind, block in items:
         if kind != "group":
+            new_items.append((kind, block))
             continue
-        agents = block["agents"]
+        agents = list(block["agents"])
         is_wild = any(agent.strip() == "*" for agent in agents)
-        has_ai = any(agent.lower() in ai_bots for agent in agents)
-        if not (is_wild or has_ai):
+        has_search = any(agent.lower() in search_bots for agent in agents)
+        has_training = any(agent.lower() in training_bots for agent in agents)
+
+        if not (is_wild or has_search or has_training):
+            new_items.append(("group", block))
             continue
+
+        # Если группа только для ботов обучения и владелец их закрыл — сохраняем opt-out (если allow_training_bots=False).
+        if has_training and not has_search and not is_wild and not allow_training_bots:
+            has_root_block = any(d == "disallow" and r == "/" for d, r in block["rules"])
+            if has_root_block:
+                notes.append(
+                    "Сохранён явный запрет обучения для «" + ", ".join(agents)
+                    + "» (AI-поиск и обучение разделены; согласуйте отдельно, если нужно открыть)."
+                )
+            new_items.append(("group", block))
+            continue
+
+        # Если в одной группе смешаны training и search боты — отделим training при allow_training_bots=False.
+        if has_training and has_search and not is_wild and not allow_training_bots:
+            train_agents = [a for a in agents if a.lower() in training_bots]
+            other_agents = [a for a in agents if a.lower() not in training_bots]
+            new_items.append(("group", {"agents": train_agents, "rules": list(block["rules"])}))
+            notes.append("Сохранён явный запрет обучения для «" + ", ".join(train_agents) + "».")
+            agents = other_agents
+            changed = True
+
         kept: List[Tuple[str, str]] = []
+        removed_root = False
         for directive, rule in block["rules"]:
             if directive == "disallow" and rule == "/":
                 notes.append("Снят запрет «Disallow: /» для группы «" + ", ".join(agents) + "».")
                 changed = True
+                removed_root = True
                 continue
             kept.append((directive, rule))
-        if has_ai and not any(d == "allow" and r == "/" for d, r in kept):
-            kept.insert(0, ("allow", "/"))
-            changed = True
-        block["rules"] = kept
 
-    if not any(kind == "extra" and str(value).lower().startswith("sitemap:") for kind, value in items):
+        if is_wild:
+            if not kept and removed_root:
+                kept.append(("allow", "/"))
+            new_items.append(("group", {"agents": agents, "rules": kept}))
+            continue
+
+        # Специфичная группа AI-бота: если остался только «*», удаляем избыточную группу, чтобы унаследовать /admin.
+        if removed_root and not kept and has_wildcard:
+            notes.append(
+                "Удалена лишняя группа «" + ", ".join(agents)
+                + "» — теперь действуют правила «*» (включая закрытие служебных путей)."
+            )
+            changed = True
+            continue
+
+        if removed_root and any(a.lower() in all_ai for a in agents):
+            if not any(d == "allow" and r == "/" for d, r in kept):
+                kept.insert(0, ("allow", "/"))
+                changed = True
+            for rule_pair in wildcard_disallows:
+                if rule_pair not in kept:
+                    kept.append(rule_pair)
+                    changed = True
+        new_items.append(("group", {"agents": agents, "rules": kept}))
+
+    if not any(kind == "extra" and str(value).lower().startswith("sitemap:") for kind, value in new_items):
         target = sitemap_url or urljoin(start_url, "/sitemap.xml")
         if target:
-            items.append(("extra", f"Sitemap: {target}"))
+            new_items.append(("extra", f"Sitemap: {target}"))
             notes.append("Добавлена директива Sitemap.")
             changed = True
 
     return {
         "needs_change": changed,
-        "text": _render_robots(items) if items else "",
+        "text": _render_robots(new_items) if new_items else "",
         "notes": notes,
     }
 
@@ -2742,18 +3198,30 @@ def _missing_facts(facts: Dict[str, Any]) -> List[Dict[str, str]]:
             "how": "Одно предложение о том, чем занимается сайт: возьмите из текста главной или спросите владельца.",
         })
     if not facts.get("same_as"):
-        missing.append({
-            "field": "Ссылки на соцсети (sameAs)",
-            "why": "Помогают AI-системам связать сайт с реальными профилями.",
-            "how": "Добавьте ссылки на подтверждённые профили компании на сайте — в черновик они попадут сами.",
-        })
-    for field, why, how in (
-        ("Адрес (address)", "Нужен для типа LocalBusiness; без него честнее Organization.", "Страница контактов с физическим адресом — тогда LocalBusiness станет корректным."),
-        ("Телефон (telephone)", "Контакт для карточек LocalBusiness/Organization.", "Только номер со страницы контактов — не из головы."),
-        ("Часы работы (openingHoursSpecification)", "Агент сможет ответить «открыто ли сейчас».", "Добавьте на сайт страницу контактов с часами работы."),
-        ("Диапазон цен (priceRange)", "Помогает в ответах о стоимости.", "Укажите цены или диапазон на сайте, если это уместно."),
+        candidates = facts.get("same_as_candidates") or []
+        if candidates:
+            preview = ", ".join(c["url"] for c in candidates[:3])
+            missing.append({
+                "field": "Подтвердить ссылки на соцсети (sameAs)",
+                "why": "На страницах найдены соцссылки, но принадлежность компании не подтверждена (возможны ссылки партнёров/поставщиков).",
+                "how": f"Подтвердите свои профили (найдено: {preview}) или добавьте rel=\"me\" / sameAs.",
+            })
+        else:
+            missing.append({
+                "field": "Ссылки на соцсети (sameAs)",
+                "why": "Помогают AI-системам связать сайт с реальными профилями.",
+                "how": "Добавьте ссылки на подтверждённые профили компании на сайте с rel=\"me\" или в JSON-LD.",
+            })
+
+    contacts = facts.get("contacts") or {}
+    for key, field, why, how in (
+        ("address", "Адрес (address)", "Нужен для типа LocalBusiness; без него честнее Organization.", "Страница контактов с физическим адресом — тогда LocalBusiness станет корректным."),
+        ("telephone", "Телефон (telephone)", "Контакт для карточек LocalBusiness/Organization.", "Только номер со страницы контактов — не из головы."),
+        ("openingHoursSpecification", "Часы работы (openingHoursSpecification)", "Агент сможет ответить «открыто ли сейчас».", "Добавьте на сайт страницу контактов с часами работы."),
+        ("priceRange", "Диапазон цен (priceRange)", "Помогает в ответах о стоимости.", "Укажите цены или диапазон на сайте, если это уместно."),
     ):
-        missing.append({"field": field, "why": why, "how": how})
+        if key not in contacts:
+            missing.append({"field": field, "why": why, "how": how})
     return missing
 
 
@@ -2811,6 +3279,10 @@ def build_plan(
     pages = crawl(fetcher, live_start, max_pages)
     facts = collect_site_facts(pages, live_start)
 
+    entities = report.get("entities") or {}
+    llms_entity = entities.get("llms_txt") or {}
+    llms_incomplete = bool(llms_entity.get("incomplete"))
+
     llms_txt = draft_llms_txt(facts, live_start) if facts.get("pages") else ""
     llms_check = (
         check_llms_text(llms_txt, base_url=live_start, fetcher=fetcher, verify_links=True)
@@ -2819,11 +3291,29 @@ def build_plan(
 
     jsonld = draft_jsonld(facts, live_start)
     jsonld_html = draft_jsonld_html(jsonld)
+    jsonld_analysis = analyze_jsonld_blocks([{"data": jsonld, "error": None}])
+    jsonld_critical = [i for i in jsonld_analysis["issues"] if i["level"] == "critical"]
+    jsonld_check = {
+        "ok": not jsonld_critical and jsonld_analysis["parse_errors"] == 0,
+        "nodes": len(jsonld_analysis["nodes"]),
+        "critical": len(jsonld_critical),
+        "warnings": sum(1 for i in jsonld_analysis["issues"] if i["level"] == "warning"),
+        "issues": jsonld_analysis["issues"],
+    }
 
-    robots_result = fetcher.get(urljoin(live_start, "/robots.txt"))
-    robots_current = robots_result.text() if robots_result.ok() else ""
-    sitemap_url = ((report.get("entities") or {}).get("sitemap") or {}).get("url", "")
-    robots = draft_robots_txt(robots_current, live_start, sitemap_url)
+    robots_entity = entities.get("robots") or {}
+    if robots_entity.get("incomplete"):
+        robots = {
+            "needs_change": False,
+            "incomplete": True,
+            "text": "",
+            "notes": ["Не удалось загрузить robots.txt из-за сбоя сети — черновик не сформирован, повторите проверку."],
+        }
+    else:
+        robots_result = fetcher.get(urljoin(live_start, "/robots.txt"))
+        robots_current = robots_result.text() if robots_result.ok() else ""
+        sitemap_url = (entities.get("sitemap") or {}).get("url", "")
+        robots = draft_robots_txt(robots_current, live_start, sitemap_url)
 
     return {
         "tool": TOOL_NAME,
@@ -2841,11 +3331,13 @@ def build_plan(
             "jsonld_html": jsonld_html,
             "robots": robots,
         },
+        "llms_incomplete": llms_incomplete,
         "llms_check": {
             "ok": bool(llms_check.get("ok")),
             "stats": llms_check.get("stats") or {},
             "checks": llms_check.get("checks") or [],
         },
+        "jsonld_check": jsonld_check,
         "missing_facts": _missing_facts(facts),
         "actions": _plan_actions(report),
         "mcp_steps": list(PLAN_MCP_STEPS),
@@ -2878,8 +3370,23 @@ def render_plan_md(plan: Dict[str, Any]) -> str:
         lines.append(f"   - Найдено: {action['message']}")
     lines.append("")
 
+    contacts = facts.get("contacts") or {}
+    candidates = facts.get("same_as_candidates") or []
+    if contacts or candidates:
+        lines.append("## Найденные контакты и профили (проверьте перед записью)")
+        lines.append("")
+        for key, info in contacts.items():
+            lines.append(f"- **{key}**: {info.get('value', '')} — источник: {info.get('source', '')}")
+        for cand in candidates:
+            label = f" «{cand['text']}»" if cand.get("text") else ""
+            lines.append(f"- **Кандидат sameAs**: {cand['url']}{label} (зона `{cand.get('section', 'body')}`, страница `{cand.get('page', '')}`) — ваш профиль или сторонний?")
+        lines.append("")
+
     lines.append("## Черновик llms.txt")
     lines.append("")
+    if plan.get("llms_incomplete"):
+        lines.append("> Внимание: текущий `/llms.txt` не загрузился из-за сбоя сети — не перезаписывайте файл поверх существующего до повторной проверки.")
+        lines.append("")
     lines.append("```markdown")
     lines.append(drafts.get("llms_txt", "") or "— нет подтверждённых страниц —")
     lines.append("```")
@@ -2894,18 +3401,29 @@ def render_plan_md(plan: Dict[str, Any]) -> str:
     lines.append(drafts.get("jsonld_html", "").rstrip())
     lines.append("```")
     lines.append("")
+    jcheck = plan.get("jsonld_check") or {}
+    lines.append(
+        "Валидация черновика (`validate-jsonld`): "
+        + (f"проходит ({jcheck.get('nodes', 0)} узлов, критичных ошибок: 0)." if jcheck.get("ok")
+           else f"есть критичные ошибки ({jcheck.get('critical', 0)}).")
+    )
+    lines.append("")
 
     robots = drafts.get("robots") or {}
     lines.append("## robots.txt")
     lines.append("")
-    if robots.get("needs_change"):
+    if robots.get("incomplete"):
+        lines.append("Проверка неполная: не удалось загрузить robots.txt из-за сбоя сети.")
+    elif robots.get("needs_change"):
         lines.append("```text")
         lines.append((robots.get("text") or "").rstrip())
         lines.append("```")
         for note in robots.get("notes") or []:
             lines.append(f"- {note}")
     else:
-        lines.append("Менять не нужно: AI-боты не заблокированы, sitemap указан.")
+        lines.append("Менять не нужно: AI-поиск не заблокирован, sitemap указан.")
+        for note in robots.get("notes") or []:
+            lines.append(f"- {note}")
     lines.append("")
 
     missing = plan.get("missing_facts") or []
@@ -2968,23 +3486,55 @@ def render_plan_html(plan: Dict[str, Any]) -> str:
         + "</section>"
     )
 
+    contacts = facts.get("contacts") or {}
+    candidates = facts.get("same_as_candidates") or []
+    verified_block = ""
+    if contacts or candidates:
+        c_rows = "".join(
+            f'<tr><td><b>{esc(k)}</b></td><td>{esc(v.get("value", ""))}</td>'
+            f'<td class="url">{esc(v.get("source", ""))}</td></tr>'
+            for k, v in contacts.items()
+        )
+        for cand in candidates:
+            label = cand.get("text") or "без анкора"
+            c_rows += (
+                f'<tr><td><b>кандидат sameAs</b></td><td>{esc(cand["url"])} ({esc(label)}, {esc(cand.get("section", "body"))})</td>'
+                f'<td class="url">проверьте принадлежность ({esc(cand.get("page", ""))})</td></tr>'
+            )
+        verified_block = (
+            '<section class="panel"><h2>Найденные контакты и профили (на сверку)</h2>'
+            f'<table><tr><th>Поле</th><th>Значение</th><th>Источник</th></tr>{c_rows}</table></section>'
+        )
+
     check = plan.get("llms_check") or {}
+    llms_warn = (
+        '<p class="small" style="color:var(--warn);margin:0 0 12px">Внимание: /llms.txt не загрузился из-за сбоя сети — не перезаписывайте файл до повторной проверки.</p>'
+        if plan.get("llms_incomplete") else ""
+    )
     llms_block = (
         '<section class="panel"><h2>Черновик llms.txt</h2>'
-        f'<pre>{esc(drafts.get("llms_txt") or "— нет подтверждённых страниц —")}</pre>'
+        + llms_warn
+        + f'<pre>{esc(drafts.get("llms_txt") or "— нет подтверждённых страниц —")}</pre>'
         f'<p class="small muted" style="margin:12px 0 0">Валидация черновика: '
         f'{"проходит validate-llms." if check.get("ok") else "требует правки (см. шаги ниже)."}</p></section>'
     )
 
+    jcheck = plan.get("jsonld_check") or {}
     jsonld_block = (
         '<section class="panel"><h2>Черновик JSON-LD</h2>'
         f'<pre>{esc((drafts.get("jsonld_html") or "").rstrip())}</pre>'
         '<p class="small muted" style="margin:12px 0 0">Только подтверждённые поля: '
-        'адрес, телефон, цены и рейтинги не выдумывались.</p></section>'
+        'адрес, телефон, цены и рейтинги не выдумывались. Валидация черновика: '
+        f'{"проходит" if jcheck.get("ok") else "требует правки"} ({jcheck.get("nodes", 0)} узлов).</p></section>'
     )
 
     robots = drafts.get("robots") or {}
-    if robots.get("needs_change"):
+    if robots.get("incomplete"):
+        robots_block = (
+            '<section class="panel"><h2>robots.txt</h2>'
+            '<p class="muted" style="margin:0">Проверка неполная: не удалось загрузить robots.txt из-за сбоя сети.</p></section>'
+        )
+    elif robots.get("needs_change"):
         notes = "".join(f"<li>{esc(n)}</li>" for n in robots.get("notes") or [])
         robots_block = (
             '<section class="panel"><h2>Черновик robots.txt</h2>'
@@ -2993,9 +3543,12 @@ def render_plan_html(plan: Dict[str, Any]) -> str:
             + "</section>"
         )
     else:
+        notes = "".join(f"<li>{esc(n)}</li>" for n in robots.get("notes") or [])
         robots_block = (
             '<section class="panel"><h2>robots.txt</h2>'
-            '<p class="muted" style="margin:0">Менять не нужно: AI-боты не заблокированы, sitemap указан.</p></section>'
+            '<p class="muted" style="margin:0">Менять не нужно: AI-поиск не заблокирован, sitemap указан.</p>'
+            + (f'<ul class="notes">{notes}</ul>' if notes else "")
+            + "</section>"
         )
 
     missing = plan.get("missing_facts") or []
@@ -3038,6 +3591,7 @@ def render_plan_html(plan: Dict[str, Any]) -> str:
 
 {_category_cards(plan.get("categories", {}))}
 {actions_block}
+{verified_block}
 {llms_block}
 {jsonld_block}
 {robots_block}
@@ -3059,8 +3613,14 @@ def print_plan(plan: Dict[str, Any]) -> None:
     check = plan.get("llms_check") or {}
     print(f"llms.txt: черновик {check.get('stats', {}).get('links', 0)} ссылок, "
           f"{'валиден' if check.get('ok') else 'требует правки'}")
+    jcheck = plan.get("jsonld_check") or {}
+    print(f"JSON-LD: черновик {jcheck.get('nodes', 0)} узлов, "
+          f"{'валиден' if jcheck.get('ok') else 'требует правки'}")
     robots = (plan.get("drafts") or {}).get("robots") or {}
-    print(f"robots.txt: {'нужны правки' if robots.get('needs_change') else 'менять не нужно'}")
+    if robots.get("incomplete"):
+        print("robots.txt: проверка неполная (сбой сети)")
+    else:
+        print(f"robots.txt: {'нужны правки' if robots.get('needs_change') else 'менять не нужно'}")
     actions = plan.get("actions") or []
     print(f"Шагов в плане: {len(actions)}")
     for index, action in enumerate(actions[:6], 1):
@@ -3201,13 +3761,16 @@ def cmd_diff(args: argparse.Namespace) -> int:
     try:
         before = json.loads(Path(args.before).read_text(encoding="utf-8"))
         after = json.loads(Path(args.after).read_text(encoding="utf-8"))
+        diff = build_diff(before, after)
     except OSError as exc:
         print(f"Не удалось прочитать отчёт: {exc}", file=sys.stderr)
         return 2
     except json.JSONDecodeError as exc:
         print(f"Отчёт не является корректным JSON: {exc}", file=sys.stderr)
         return 2
-    diff = build_diff(before, after)
+    except ValueError as exc:
+        print(f"{exc} Передайте файлы от `audit` или `plan`.", file=sys.stderr)
+        return 2
     if args.md:
         write_text_file(args.md, render_diff_md(diff))
     if args.html:
@@ -3215,7 +3778,12 @@ def cmd_diff(args: argparse.Namespace) -> int:
     if not args.quiet:
         print(f"Before → After: {diff['before']['score']} → {diff['after']['score']} "
               f"({'+' if diff['delta'] > 0 else ''}{diff['delta']})")
-        print(f"Закрыто: {len(diff['resolved'])} · осталось: {len(diff['remaining'])} · новых: {len(diff['new'])}")
+        print(
+            f"Закрыто: {len(diff['resolved'])} · не проверено: {len(diff.get('unverified') or [])} "
+            f"· осталось: {len(diff['remaining'])} · новых: {len(diff['new'])}"
+        )
+        if diff.get("pages_changed"):
+            print("Внимание: набор проверенных страниц изменился — сравнение неполное.", file=sys.stderr)
         if args.md:
             print(f"Markdown: {args.md}")
         if args.html:

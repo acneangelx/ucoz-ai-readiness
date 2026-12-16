@@ -75,6 +75,11 @@ details summary{cursor:pointer;color:var(--muted);font-size:13.5px;font-weight:6
 .compare{width:100%;border-collapse:collapse}
 .compare td,.compare th{padding:9px 12px}
 .nowrap{white-space:nowrap}
+.tag{display:inline-block;font-size:12px;color:var(--muted);font-weight:500;margin-left:8px}
+.actions{margin:0;padding-left:20px;display:grid;gap:14px}
+.actions li h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 4px;font-size:15px}
+.actions li p{margin:4px 0}
+pre{background:#0b1220;color:#e6ebf5;border-radius:12px;padding:14px;overflow-x:auto;font:13px/1.5 ui-monospace,Consolas,monospace;margin:0;white-space:pre-wrap;word-break:break-word}
 @media (max-width:560px){.wrap{padding:24px 16px 56px}.panel{padding:18px}td.url{display:none}}
 </style>
 </head>
@@ -87,7 +92,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:13.5px;font-weight:6
     <h1>Было → Стало</h1>
     <p class="sub">https://zerno-coffee.usite.pro/</p>
   </div>
-  <div class="stamp">2026-12-14 22:25:57 UTC</div>
+  <div class="stamp">2026-12-16 18:06:02 UTC</div>
 </header>
 
 <section class="panel">
@@ -101,8 +106,9 @@ details summary{cursor:pointer;color:var(--muted);font-size:13.5px;font-weight:6
     </div>
     <div style="flex:1 1 240px">
       <div style="font-size:34px;letter-spacing:-.02em;line-height:1.1"><span class="delta up">+69</span></div>
-      <p class="muted" style="margin:8px 0 0">Закрыто проблем: <b>24</b> · осталось: <b>6</b> ·
-      новых: <b>1</b></p>
+      <p class="muted" style="margin:8px 0 0">Закрыто проблем: <b>24</b> · не проверено: <b>0</b> ·
+      осталось: <b>6</b> · новых: <b>1</b></p>
+      
     </div>
   </div>
 </section>
@@ -122,6 +128,8 @@ details summary{cursor:pointer;color:var(--muted);font-size:13.5px;font-weight:6
   <h2>Закрытые проблемы · 24</h2>
   <table><tr><th>Уровень</th><th>Категория</th><th>Проблема</th><th>Страница</th></tr><tr><td><span class="pill warning">warning</span></td><td>metadata</td><td>На странице 2 &lt;h1&gt; — нужен ровно один.</td><td class="url">https://zerno-coffee.usite.pro/</td></tr><tr><td><span class="pill critical">critical</span></td><td>metadata</td><td>alt есть у 0 из 2 изображений.</td><td class="url">https://zerno-coffee.usite.pro/</td></tr><tr><td><span class="pill critical">critical</span></td><td>metadata</td><td>alt есть у 0 из 1 изображений.</td><td class="url">https://zerno-coffee.usite.pro/index/0-2</td></tr><tr><td><span class="pill critical">critical</span></td><td>structured_data</td><td>На страницах нет JSON-LD — AI-система не понимает сущности сайта.</td><td class="url">—</td></tr><tr><td><span class="pill critical">critical</span></td><td>agent_content</td><td>/llms.txt недоступен (HTTP 404) — у AI-агентов нет карты сайта.</td><td class="url">—</td></tr><tr><td><span class="pill critical">critical</span></td><td>metadata</td><td>Нет &lt;meta name=&quot;description&quot;&gt; — агент не получит краткое описание страницы.</td><td class="url">https://zerno-coffee.usite.pro/</td></tr><tr><td><span class="pill critical">critical</span></td><td>metadata</td><td>Нет &lt;meta name=&quot;description&quot;&gt; — агент не получит краткое описание страницы.</td><td class="url">https://zerno-coffee.usite.pro/index/0-2</td></tr><tr><td><span class="pill critical">critical</span></td><td>metadata</td><td>Нет &lt;meta name=&quot;description&quot;&gt; — агент не получит краткое описание страницы.</td><td class="url">https://zerno-coffee.usite.pro/index/0-3</td></tr><tr><td><span class="pill critical">critical</span></td><td>metadata</td><td>Нет &lt;meta name=&quot;description&quot;&gt; — агент не получит краткое описание страницы.</td><td class="url">https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4</td></tr><tr><td><span class="pill warning">warning</span></td><td>metadata</td><td>Нет og:description.</td><td class="url">https://zerno-coffee.usite.pro/</td></tr><tr><td><span class="pill warning">warning</span></td><td>metadata</td><td>Нет og:description.</td><td class="url">https://zerno-coffee.usite.pro/index/0-2</td></tr><tr><td><span class="pill warning">warning</span></td><td>metadata</td><td>Нет og:description.</td><td class="url">https://zerno-coffee.usite.pro/index/0-3</td></tr><tr><td><span class="pill warning">warning</span></td><td>metadata</td><td>Нет og:description.</td><td class="url">https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4</td></tr><tr><td><span class="pill warning">warning</span></td><td>metadata</td><td>Нет og:title — соцсети и AI-парсеры теряют заголовок.</td><td class="url">https://zerno-coffee.usite.pro/</td></tr><tr><td><span class="pill warning">warning</span></td><td>metadata</td><td>Нет og:title — соцсети и AI-парсеры теряют заголовок.</td><td class="url">https://zerno-coffee.usite.pro/index/0-2</td></tr><tr><td><span class="pill warning">warning</span></td><td>metadata</td><td>Нет og:title — соцсети и AI-парсеры теряют заголовок.</td><td class="url">https://zerno-coffee.usite.pro/index/0-3</td></tr><tr><td><span class="pill warning">warning</span></td><td>metadata</td><td>Нет og:title — соцсети и AI-парсеры теряют заголовок.</td><td class="url">https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4</td></tr><tr><td><span class="pill warning">warning</span></td><td>metadata</td><td>Нет twitter:card (необязательно).</td><td class="url">https://zerno-coffee.usite.pro/</td></tr><tr><td><span class="pill warning">warning</span></td><td>metadata</td><td>Нет twitter:card (необязательно).</td><td class="url">https://zerno-coffee.usite.pro/index/0-2</td></tr><tr><td><span class="pill warning">warning</span></td><td>metadata</td><td>Нет twitter:card (необязательно).</td><td class="url">https://zerno-coffee.usite.pro/index/0-3</td></tr><tr><td><span class="pill warning">warning</span></td><td>metadata</td><td>Нет twitter:card (необязательно).</td><td class="url">https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4</td></tr><tr><td><span class="pill critical">critical</span></td><td>discovery</td><td>Для AI-ботов есть явный запрет: GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot, Google-Extended.</td><td class="url">—</td></tr><tr><td><span class="pill critical">critical</span></td><td>discovery</td><td>Директива «Disallow: /» закрывает сайт целиком (признак карантина или полного запрета).</td><td class="url">—</td></tr><tr><td><span class="pill warning">warning</span></td><td>discovery</td><td>В robots.txt нет директивы Sitemap:.</td><td class="url">—</td></tr></table>
 </section>
+
+
 
 <section class="panel">
   <h2>Осталось исправить · 6</h2>

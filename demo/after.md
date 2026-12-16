@@ -29,7 +29,7 @@
 |---|---:|---:|---:|
 | `https://zerno-coffee.usite.pro/` | 200 | 878 | 1 |
 | `https://zerno-coffee.usite.pro/index/0-2` | 200 | 414 | 0 |
-| `https://zerno-coffee.usite.pro/index/0-3` | 200 | 1076 | 0 |
+| `https://zerno-coffee.usite.pro/index/0-3` | 200 | 1031 | 0 |
 | `https://zerno-coffee.usite.pro/index/voprosy_i_otvety/0-4` | 200 | 543 | 1 |
 
 > Оценка отражает техническую и семантическую готовность сайта к AI-поиску. Она не гарантирует попадание в ответы ChatGPT, Perplexity или других AI-систем и не является обещанием ранжирования.

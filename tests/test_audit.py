@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
+import shutil
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
+from unittest.mock import patch
+from urllib.error import URLError
 
 from scripts import ai_readiness_audit as audit
 
@@ -333,16 +338,132 @@ class PlanTests(unittest.TestCase):
         self.assertTrue(plan["drafts"]["robots"]["needs_change"])
 
         groups, sitemaps = audit.parse_robots(plan["drafts"]["robots"]["text"])
-        for bot in audit.CORE_AI_BOTS:
+        # Поисковые AI-боты открываются на /, но явный opt-out обучения (GPTBot) по умолчанию сохраняется.
+        for bot in audit.AI_SEARCH_BOTS:
             self.assertTrue(audit.robots_allows(groups, bot, "/"), bot)
+        self.assertFalse(audit.robots_allows(groups, "GPTBot", "/"))
 
-        # Служебные разделы остаются закрытыми, sitemap указан.
-        self.assertFalse(audit.robots_allows(groups, "SomeBot", "/admin"))
+        # Служебные разделы остаются закрытыми для всех (включая удалённую группу PerplexityBot).
+        for bot in ("SomeBot", "GPTBot", "PerplexityBot", "OAI-SearchBot"):
+            self.assertFalse(audit.robots_allows(groups, bot, "/admin"), bot)
         self.assertEqual(sitemaps, ["http://fixture.local/sitemap.xml"])
+
+        # При явном allow_training_bots=True открывается и GPTBot, но /admin всё равно закрыт.
+        original = (FIXTURES / "before" / "robots.txt").read_text(encoding="utf-8")
+        opened = audit.draft_robots_txt(original, "http://fixture.local/", allow_training_bots=True)
+        opened_groups, _ = audit.parse_robots(opened["text"])
+        self.assertTrue(audit.robots_allows(opened_groups, "GPTBot", "/"))
+        self.assertFalse(audit.robots_allows(opened_groups, "GPTBot", "/admin"))
 
     def test_plan_for_ready_site_does_not_touch_robots(self) -> None:
         plan = audit.build_plan(str(FIXTURES / "after"), max_pages=12)
         self.assertFalse(plan["drafts"]["robots"]["needs_change"])
+
+    def test_plan_validates_jsonld_draft(self) -> None:
+        plan = audit.build_plan(str(FIXTURES / "before"), max_pages=12)
+        self.assertTrue(plan["jsonld_check"]["ok"])
+        self.assertEqual(plan["jsonld_check"]["nodes"], 2)
+
+
+class ReviewRegressionTests(unittest.TestCase):
+    def test_ucoz_broken_module_and_raw_macro_detected(self) -> None:
+        source = (
+            '<!doctype html><html lang="ru"><head><title>Контакты кофейни</title>'
+            '<meta name="description" content="Контакты кофейни и форма обратной связи для гостей."></head>'
+            '<body><h1>Контакты</h1>'
+            '<p>Напишите нам через форму обратной связи ниже, чтобы уточнить детали заказа и время работы.</p>'
+            'Модуль не активирован (module is not installed)</body></html>'
+        )
+        parsed = audit.parse_page(source)
+        checks = audit.page_checks("https://example.test/index/0-3", parsed)
+        by_id = {c["id"]: c for c in checks}
+        self.assertIn("ucoz.broken_module", by_id)
+        self.assertEqual(by_id["ucoz.broken_module"]["status"], "critical")
+
+        macro_source = '<!doctype html><html lang="ru"><head><title>Тест макроса</title></head><body><h1>Тест</h1><p>Текст $MFORM_1$ конец</p></body></html>'
+        macro_checks = audit.page_checks("https://example.test/m", audit.parse_page(macro_source))
+        self.assertTrue(any(c["id"] == "ucoz.broken_module" and c["status"] == "critical" for c in macro_checks))
+
+    def test_missing_form_warning_when_promised_without_form_tag(self) -> None:
+        source = (
+            '<!doctype html><html lang="ru"><head><title>Запись</title></head><body>'
+            '<h1>Запись</h1><p>Оставьте заявку через форму обратной связи на этой странице.</p></body></html>'
+        )
+        checks = audit.page_checks("https://example.test/form", audit.parse_page(source))
+        self.assertTrue(any(c["id"] == "content.missing_form" and c["status"] == "warning" for c in checks))
+
+    def test_broken_link_penalizes_score_and_marks_unverified(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            site = Path(folder) / "site"
+            shutil.copytree(FIXTURES / "before", site)
+            first = audit.audit_site(str(site))
+            (site / "about.html").rename(site / "moved.html")
+            second = audit.audit_site(str(site))
+        self.assertTrue(second["entities"]["broken_links"])
+        self.assertTrue(any(i["id"] == "crawl.broken_links" and i["status"] == "critical" for i in second["issues"]))
+        self.assertLessEqual(second["score"], first["score"])
+        diff = audit.build_diff(first, second)
+        self.assertTrue(diff["pages_changed"])
+        self.assertTrue(any((i.get("page") or "").endswith("/about.html") for i in diff["unverified"]))
+        self.assertIn("Не удалось проверить", audit.render_diff_md(diff))
+        self.assertIn("Не удалось проверить", audit.render_diff_html(diff))
+
+    def test_invalid_diff_input_raises_and_cli_exits_2(self) -> None:
+        with self.assertRaises(ValueError):
+            audit.build_diff({"oops": 1}, {"issues": [], "categories": {}})
+        with tempfile.TemporaryDirectory() as folder:
+            bad = Path(folder) / "bad.json"
+            after = Path(folder) / "after.json"
+            bad.write_text('{"oops": 1}', encoding="utf-8")
+            after.write_text(json.dumps(audit.audit_site(str(FIXTURES / "after"))), encoding="utf-8")
+            err = io.StringIO()
+            with redirect_stderr(err):
+                code = audit.main(["diff", str(bad), str(after), "--quiet"])
+            self.assertEqual(code, 2)
+            self.assertIn("Неверный формат отчёта", err.getvalue())
+
+    def test_rel_me_goes_to_sameas_while_other_link_to_candidates_and_removed_phone_asks(self) -> None:
+        page = (
+            '<!doctype html><html lang="ru"><title>Кофейня</title><body>'
+            '<h1>Кофейня</h1><p>г. Москва, ул. Садовая, 1. Работаем с 09:00 до 22:00.</p>'
+            '<footer><a rel="me" href="https://t.me/zerno_official">Наш Telegram</a></footer>'
+            '<p><a href="https://t.me/other_roaster">Канал поставщика</a></p>'
+            '</body></html>'
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "index.html").write_text(page, encoding="utf-8")
+            plan = audit.build_plan(folder)
+        facts = plan["facts"]
+        self.assertEqual(facts["same_as"], ["https://t.me/zerno_official"])
+        self.assertEqual([c["url"] for c in facts["same_as_candidates"]], ["https://t.me/other_roaster"])
+        missing_fields = [m["field"] for m in plan["missing_facts"]]
+        self.assertTrue(any("telephone" in f for f in missing_fields))
+        self.assertFalse(any("address" in f for f in missing_fields))
+        self.assertFalse(any("openingHoursSpecification" in f for f in missing_fields))
+
+    def test_robots_timeout_does_not_suggest_change_and_fetcher_retries(self) -> None:
+        loader = audit.LocalDirFetcher(FIXTURES / "after")
+        get_local = loader.get
+
+        def get(url):
+            if url.endswith("/robots.txt"):
+                return audit.FetchResult(url, 0, "", b"", "timeout")
+            return get_local(url)
+
+        with patch.object(loader, "get", side_effect=get):
+            with patch.object(audit, "make_fetcher", return_value=(loader, loader.base)):
+                plan = audit.build_plan(str(FIXTURES / "after"))
+        self.assertFalse(plan["drafts"]["robots"]["needs_change"])
+        self.assertTrue(plan["drafts"]["robots"]["incomplete"])
+        self.assertTrue(any(i["id"] == "robots.fetch_error" for i in plan["report"]["issues"]))
+
+        # HttpFetcher ретраит сбой и не кэширует status == 0.
+        fetcher = audit.HttpFetcher(retries=1, retry_backoff=0.0)
+        with patch.object(audit, "urlopen", side_effect=URLError("temp timeout")) as mocked:
+            res = fetcher.get("https://example.test/llms.txt")
+        self.assertEqual(res.status, 0)
+        self.assertEqual(mocked.call_count, 2)
+        self.assertNotIn("https://example.test/llms.txt", fetcher.cache)
 
 
 if __name__ == "__main__":

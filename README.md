@@ -80,9 +80,9 @@ AI Readiness Score (0–100) складывается из 4 категорий:
 
 | Категория | Макс. | Что проверяется |
 |---|---:|---|
-| Обнаружение и индексация | 25 | `/robots.txt` (доступность, явные запреты для `GPTBot`, `OAI-SearchBot`, `ClaudeBot`, `PerplexityBot`, `Google-Extended`, признак карантина/полного `Disallow: /`), `/sitemap.xml` (валидность XML, число URL, ссылка из robots), `noindex` на главной |
+| Обнаружение и индексация | 25 | `/robots.txt` (доступность, разделение поисковых AI-ботов и opt-out обучения для `GPTBot`/`Google-Extended`, признак карантина/полного `Disallow: /`), `/sitemap.xml` (валидность XML, число URL, ссылка из robots), битые внутренние ссылки (`crawl.broken_links`), `noindex` на главной |
 | Структурированные данные | 30 | JSON-LD: корректность JSON, `@context`, `@type`, обязательные и рекомендуемые поля для поддерживаемых типов, абсолютные URL, дубликаты сущностей |
-| Метаданные и семантика | 25 | `<title>`, `meta description`, `og:title`, `og:description`, `og:image`, `twitter:card`, `canonical`, `lang`, ровно один `<h1>`, иерархия заголовков, `alt` у изображений, объём видимого текста без JS |
+| Метаданные и семантика | 25 | `<title>`, `meta description`, `og:title`, `og:description`, `og:image`, `twitter:card`, `canonical`, `lang`, ровно один `<h1>`, иерархия заголовков, `alt` у изображений, объём видимого текста без JS, заглушки uCoz (`ucoz.broken_module`) и отсутствующий `<form>` (`content.missing_form`) |
 | Контент для AI-агентов | 20 | `/llms.txt`: HTTP 200, UTF-8, не HTML, `# H1`, `> summary`, секции `##`, ссылки и их доступность (внутренние ссылки проверяются на 404), покрытие ссылками |
 
 Поддерживаемые типы Schema.org: `Organization`, `LocalBusiness`, `WebSite`, `WebPage`, `FAQPage`, `Article`, `Product`, `BreadcrumbList`.
@@ -110,7 +110,8 @@ docs/                                      # презентация для GitHu
 scripts/
   ai_readiness_audit.py                    # CLI: audit / plan / validate-llms / validate-jsonld / diff
 tests/
-  test_audit.py                            # оффлайн unittest-тесты (29 тестов)
+  test_audit.py                            # оффлайн unittest-тесты (36 тестов)
+  test_readiness_review.py                 # проверки по итогам код-ревью (9 тестов)
   fixtures/
     before/                                # «плохой» сайт: нет llms.txt/sitemap, AI-боты закрыты, без JSON-LD и метаданных
     after/                                 # «хороший» сайт: llms.txt, robots, sitemap, JSON-LD, метаданные, один h1, alt
@@ -133,7 +134,7 @@ python scripts/ai_readiness_audit.py validate-jsonld <path|url> [--json]
 python scripts/ai_readiness_audit.py diff <before.json> <after.json> [--md diff.md] [--html report.html] [--quiet]
 ```
 
-Коды возврата: `0` — успех/валидно, `1` — найдены критические проблемы (для валидаторов) или неверные аргументы.
+Коды возврата: `0` — успех/валидно, `1` — найдены критические проблемы (для валидаторов), `2` — ошибка чтения/формата входных файлов (в `diff` принимается JSON от `audit` или `plan`) или не пройден `--fail-under`.
 
 ## Тесты
 
@@ -142,7 +143,7 @@ python -m unittest discover -s tests
 python -m unittest discover -s tests -v
 ```
 
-Тесты полностью оффлайн: используют локальные фикстуры в `tests/fixtures/` через встроенный `LocalDirFetcher`, сеть не требуется. Покрыты: парсинг HTML и метаданных, кириллица, JSON-LD (валидный, с ошибками, дубликаты, `@graph`), robots.txt (запреты AI-ботов, `Allow`/`Disallow`, longest-match), llms.txt (валидный, без H1/summary, HTML вместо Markdown, проверка битых внутренних ссылок), скоринг before/after, diff, экранирование недоверенного текста в HTML-отчёте, режим `plan` (валидные черновики llms.txt/JSON-LD без выдуманных фактов, черновик robots.txt снимает запрет AI-ботам и сохраняет `/admin`).
+Тесты (45 тестов) полностью оффлайн: используют локальные фикстуры в `tests/fixtures/` через встроенный `LocalDirFetcher`, сеть не требуется. Покрыты: парсинг HTML и метаданных, кириллица, JSON-LD (валидный, с ошибками, дубликаты, `@graph`), robots.txt (запреты AI-ботов, `Allow`/`Disallow`, longest-match, разделение AI-поиска и opt-out обучения, сохранение `/admin`), llms.txt (валидный, без H1/summary, HTML вместо Markdown, проверка битых внутренних ссылок), заглушки uCoz (`ucoz.broken_module`, `content.missing_form`), битые внутренние ссылки и разделение `resolved`/`unverified` в `diff`, сетевые ретраи и таймауты (запрет перезаписи при сбое сети), скоринг before/after, экранирование недоверенного текста в HTML-отчёте, режим `plan` (валидные черновики llms.txt/JSON-LD, проверка `sameAs` без чужих ссылок, учёт уже найденных контактов) и совместимость экспорта с Python 3.9+.
 
 ## Ограничения (честно)
 
